@@ -1,3 +1,6 @@
+import { parseLoopbackUrl, isRequestAuthorized } from './request-authorization.js';
+import { registerUpdateAttestationRoutes } from './update-attestation-routes.js';
+export { isRequestAuthorized } from './request-authorization.js';
 import { buildExternalManualRestartResponse } from '../opencode/config-mutation-response.js';
 import { collectLocalFileDiagnostics } from '../diagnostics/local-files.js';
 import { serverDiagnosticJournal } from '../diagnostics/server-journal.js';
@@ -28,6 +31,8 @@ import type { RelayPairingCandidate } from '../relay/service.js';
 import type { TunnelRoutesDependencies } from '../tunnels/routes.js';
 import type { createClientPushAccess } from '../notifications/client-push-access.js';
 import type { createOpenCodeLifecycleRuntime } from '../opencode/lifecycle.js';
+import type { OpenCodeLifecycleState } from '../opencode/lifecycle.js';
+import type { createRestartAttestation, consumeSupervisorTermination } from '../openchamber-update/restart-transaction.js';
 
 const FORWARDING_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip'];
 
@@ -35,19 +40,23 @@ type UiAuthController = ReturnType<typeof createUiAuth>;
 type TunnelAuthController = ReturnType<typeof createTunnelAuth>;
 type ManagementAuthContext = Pick<AuthContext, 'type' | 'client' | 'clientId'>;
 
-export interface RequestAuthorizationDependencies {
-  tunnelAuthController: TunnelAuthController | null;
-  uiAuthController: UiAuthController | null;
-}
-
 export interface ServerStatusDependencies {
   process: NodeJS.Process;
   openchamberVersion: string;
+  openchamberBuildRevision?: string;
+  updateTransactionPath?: string | null;
+  runtimePackageRoot?: string | null;
+  createRestartAttestation?: typeof createRestartAttestation;
+  consumeSupervisorTermination?: typeof consumeSupervisorTermination;
   runtimeName: string;
   serverStartedAt: string;
   containerInstanceId?: string | undefined;
   gracefulShutdown: (options: { exitProcess: boolean }) => Promise<void>;
-  getHealthSnapshot: () => object;
+  getHealthSnapshot: () => {
+    isOpenCodeReady?: boolean;
+    openCodeRunning?: boolean;
+    lastOpenCodeError?: OpenCodeLifecycleState['lastOpenCodeError'];
+  };
   getServerPort?: () => number | null;
   getTunnelUrl?: () => string | null;
   getServerId?: () => Promise<string | null>;
@@ -87,7 +96,7 @@ export interface SettingsUtilityDependencies {
   clientReloadDelayMs: number;
 }
 
-interface RouteInput extends ClientInput, PairingInput, RedemptionInput, AccountGrantRedemptionInput {
+export interface RouteInput extends ClientInput, PairingInput, RedemptionInput, AccountGrantRedemptionInput {
   pairingId?: unknown;
   serverUrl?: unknown;
   includeRelay?: unknown;
@@ -124,43 +133,11 @@ export const registerHttpResponseDiagnostics = (app: Application, journal: Diagn
   });
 };
 
-const parseLoopbackUrl = (rawUrl: RouteInput['url']) => {
-  if (!isString(rawUrl)) {
-    return null;
-  }
-
-  let url;
-  try {
-    url = new URL(rawUrl);
-  } catch {
-    return null;
-  }
-
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return null;
-  }
-
-  const host = url.hostname;
-  if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1' && host !== '0.0.0.0') {
-    return null;
-  }
-
-  return url;
-};
-
-export const isRequestAuthorized = async (req: Request, res: Response, { tunnelAuthController, uiAuthController }: RequestAuthorizationDependencies) => {
-  const scope = tunnelAuthController?.classifyRequestScope?.(req);
-  if (scope === 'tunnel' || scope === 'unknown-public') {
-    return Boolean(tunnelAuthController?.getTunnelSessionFromRequest(req));
-  }
-  if (!uiAuthController) return false;
-  return Boolean(await uiAuthController.resolveAuthContext(req, res, { allowUrlToken: false }));
-};
-
 export const registerServerStatusRoutes = (app: Application, dependencies: ServerStatusDependencies) => {
   const {
     process,
     openchamberVersion,
+    openchamberBuildRevision = openchamberVersion,
     runtimeName,
     serverStartedAt,
     containerInstanceId,
@@ -168,6 +145,10 @@ export const registerServerStatusRoutes = (app: Application, dependencies: Serve
     getHealthSnapshot,
     getServerPort = () => null,
     getTunnelUrl = () => null,
+    updateTransactionPath = null,
+    runtimePackageRoot = null,
+    createRestartAttestation: injectedCreateRestartAttestation,
+    consumeSupervisorTermination: injectedConsumeSupervisorTermination,
     getServerId = async () => null,
     tunnelAuthController = null,
     uiAuthController = null,
@@ -196,7 +177,7 @@ export const registerServerStatusRoutes = (app: Application, dependencies: Serve
     && !FORWARDING_HEADERS.some((header) => req.headers[header] !== undefined)
     && (!tunnelAuthController?.classifyRequestScope || tunnelAuthController.classifyRequestScope(req) === 'local');
 
-  registerHealthRoute({ app, getHealthSnapshot, resolveServerId, openchamberVersion, runtimeName, compatibility, isLocalPeer });
+  registerHealthRoute({ app, getHealthSnapshot, resolveServerId, openchamberVersion, openchamberBuildRevision, serverStartedAt, runtimeName, compatibility, isLocalPeer });
 
   const requireLocalDiagnostics: RequestHandler = (req, res, next) => {
     if (!isLocalPeer(req)) {
@@ -226,6 +207,19 @@ export const registerServerStatusRoutes = (app: Application, dependencies: Serve
     } catch {
       res.status(500).json({ error: 'Diagnostics unavailable' });
     }
+  });
+
+  registerUpdateAttestationRoutes(app, {
+    process,
+    openchamberVersion,
+    openchamberBuildRevision,
+    serverStartedAt,
+    getHealthSnapshot,
+    updateTransactionPath,
+    runtimePackageRoot,
+    injectedCreateRestartAttestation,
+    injectedConsumeSupervisorTermination,
+    tunnelAuthController,
   });
 
   app.get('/api/version', async (_req, res) => {

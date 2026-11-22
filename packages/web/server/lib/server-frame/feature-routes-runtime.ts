@@ -168,7 +168,7 @@ type RouteDependencies =
   & Pick<ReturnType<typeof createProjectDirectoryRuntime>, 'resolveProjectDirectory' | 'resolveOptionalProjectDirectory'>
   & Pick<Parameters<typeof registerSettingsUtilityRoutes>[1], 'refreshOpenCodeAfterConfigChange'>
   & Pick<Parameters<typeof registerOpenCodeRoutes>[1], 'crypto' | 'getOpenCodeResolutionSnapshot' | 'getOpenCodeUpgradeCapability' | 'upgradeOpenCodeCli' | 'getOpenCodeCompatibility' | 'installOpenCodeV2'>
-  & Pick<ScheduledTaskOptions, 'projectConfigRuntime' | 'scheduledTasksRuntime' | 'sanitizeProjects'>
+  & Pick<ScheduledTaskOptions, 'projectConfigRuntime' | 'scheduledTasksRuntime' | 'sanitizeProjects' | 'openchamberBuildRevision'>
   & Required<Pick<ScheduledTaskOptions, 'scheduledTaskService'>>
   & Pick<Parameters<typeof registerSkillRoutes>[1], 'sanitizeSkillCatalogs' | 'isUnsafeSkillRelativePath' | 'getOpenCodePort' | 'getManagedOpenCodeProcessEnv'>
   & {
@@ -393,6 +393,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       globalEventHub,
       openchamberVersion,
       workflowRuntime = null,
+      openchamberBuildRevision,
     } = routeDependencies;
     const { readSettingsFromDisk, readSettingsFromDiskMigrated, persistSettings, persistResolvedSettings, takeSetAsideSettingsFiles } = settingsRuntime;
 
@@ -452,6 +453,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       scheduledTaskService,
       getOpenChamberEventClients,
       writeSseEvent,
+      openchamberBuildRevision,
     });
 
     registerOpenChamberSessionRoutes(app, {
