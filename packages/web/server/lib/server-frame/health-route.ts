@@ -9,6 +9,7 @@ export interface HealthRouteDependencies {
   runtimeName: string;
   compatibility: object;
   isLocalPeer: (req: Request) => boolean;
+  getProcessIdentity?: () => { openchamberBuildRevision: string; pid: number; startedAt: string };
 }
 
 const UNCLASSIFIED_START_ERROR = 'OpenCode failed to start; details are available on the server machine';
@@ -59,7 +60,7 @@ const publicHealthSchema = z.object({
   }).nullable().catch(null),
 });
 
-export const registerHealthRoute = ({ app, getHealthSnapshot, resolveServerId, openchamberVersion, runtimeName, compatibility, isLocalPeer }: HealthRouteDependencies) => {
+export const registerHealthRoute = ({ app, getHealthSnapshot, resolveServerId, openchamberVersion, runtimeName, compatibility, isLocalPeer, getProcessIdentity }: HealthRouteDependencies) => {
   app.get('/health', async (req, res) => {
     const serverId = await resolveServerId();
     const identity: Record<string, string> = {};
@@ -68,6 +69,7 @@ export const registerHealthRoute = ({ app, getHealthSnapshot, resolveServerId, o
       status: 'ok',
       timestamp: new Date().toISOString(),
       openchamberVersion,
+      ...getProcessIdentity?.(),
       runtime: runtimeName,
       compatibility,
       ...identity,

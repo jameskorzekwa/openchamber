@@ -36,7 +36,7 @@ export const serveFixture = async ({ root, aliases = [] }) => {
     build: { outDir: dist, minify: false, target: 'esnext', reportCompressedSize: false, chunkSizeWarningLimit: Infinity },
   });
   await built.catch((error) => {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     throw error;
   });
   const server = createServer((request, response) => {
