@@ -4,8 +4,35 @@ const path = require('node:path');
 const { Arch } = require('electron-builder');
 const { setExecutableUuid } = require('./macos-executable-uuid.cjs');
 const { verifyPackagedAppContents } = require('./packaged-app-contents.cjs');
+const {
+  DEFAULT_APP_UPDATE_CONFIG,
+  J2K_MACOS_APP_UPDATE_CONFIG,
+} = require('../updater-contract.cjs');
 
-module.exports = async (context) => {
+const serializeToYaml = (object) => {
+  const lines = [];
+  for (const [key, value] of Object.entries(object)) {
+    if (value === null || value === undefined) continue;
+    const needsQuoting = /[:#{}[\],&*!|>'"%@`]/.test(value);
+    const formatted = needsQuoting ? `'${value.replace(/'/g, "''")}'` : String(value);
+    lines.push(`${key}: ${formatted}`);
+  }
+  return lines.join('\n') + '\n';
+};
+
+const resolveAppUpdateConfig = ({ j2kBuild, platform }) => {
+  if (platform === 'darwin' && j2kBuild) {
+    return J2K_MACOS_APP_UPDATE_CONFIG;
+  }
+  return DEFAULT_APP_UPDATE_CONFIG;
+};
+
+const writeAppUpdateConfig = ({ resourcesPath, platform, j2kBuild }) => {
+  const appUpdateYml = serializeToYaml(resolveAppUpdateConfig({ j2kBuild, platform }));
+  fs.writeFileSync(path.join(resourcesPath, 'app-update.yml'), appUpdateYml, 'utf8');
+};
+
+const afterPack = async (context) => {
   const { appInfo } = context.packager;
   const contentsPath = path.join(context.appOutDir, `${appInfo.productFilename}.app`, 'Contents');
   const resourcesPath = context.electronPlatformName === 'darwin'
@@ -33,6 +60,11 @@ module.exports = async (context) => {
   const agentsPath = path.join(contentsPath, 'Library', 'LaunchAgents');
   fs.mkdirSync(agentsPath, { recursive: true });
   fs.writeFileSync(path.join(agentsPath, `${appInfo.id}.server.plist`), serverAgentPlist(appInfo));
+  writeAppUpdateConfig({
+    resourcesPath,
+    platform: context.electronPlatformName,
+    j2kBuild: process.env.OPENCHAMBER_J2K_DESKTOP_BUILD === '1',
+  });
 };
 
 const xml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -72,3 +104,6 @@ const serverAgentPlist = (appInfo) => {
 </plist>
 `;
 };
+
+module.exports = afterPack;
+module.exports.writeAppUpdateConfig = writeAppUpdateConfig;

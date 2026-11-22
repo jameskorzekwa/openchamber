@@ -17,6 +17,7 @@ import { trackerPresentation } from '@/lib/trackers/presentation';
 import { isDesktopShell } from '@/lib/desktop';
 import { getDisambiguatingFolders } from '@/lib/path-utils';
 import { getRelativePathLabel } from './contextPanelPaths';
+import { getModeLabel, getTabLabel } from './contextPanelTabLabels';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { toast } from '@/components/ui';
 
@@ -44,7 +45,7 @@ import { useGitStatus } from '@/stores/useGitStore';
 import { useSessionTurnActivity } from '@/sync/global-session-status';
 import { SessionActivityIndicator } from '@/components/session/SessionActivityIndicator';
 import { ContextPanelContent } from './ContextSidebarTab';
-import { browserUrlLabel } from '@/lib/browser/url';
+const ShellOutputPane = React.lazy(() => import('@/components/shell-output/ShellOutputPane').then((module) => ({ default: module.ShellOutputPane })));
 import { Icon } from "@/components/icon/Icon";
 import type { IconName } from "@/components/icon/icons";
 import { GuestIcon } from './GuestRailIcon';
@@ -297,7 +298,7 @@ const HEADER_DRAG_DISTANCE_PX = 8;
 const HEADER_DRAG_EXCLUDED = 'button, a, input, textarea, select, label, [role="button"], [role="tab"], [role="combobox"], [role="switch"], [role="slider"], [data-sortable-tab-id], [contenteditable="true"]';
 
 const isRemountedSurface = (mode: ContextPanelMode): boolean => (
-  mode === 'context' || mode === 'pr' || mode === 'notes' || mode === 'workflows'
+  mode === 'context' || mode === 'pr' || mode === 'notes' || mode === 'workflows' || mode === 'pty'
 );
 
 const CONTEXT_PANEL_DEFAULT_HEIGHT = 320;
@@ -670,7 +671,7 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
     toggleContextPanelExpanded(directoryKey, zone);
   }, [directoryKey, toggleContextPanelExpanded, zone]);
 
-  const isMultiInstanceMode = activeTab?.mode === 'file' || activeTab?.mode === 'chat' || activeTab?.mode === 'browser' || activeTab?.mode === 'pr' || activeTab?.mode === 'pages';
+  const isMultiInstanceMode = activeTab?.mode === 'file' || activeTab?.mode === 'chat' || activeTab?.mode === 'browser' || activeTab?.mode === 'pr' || activeTab?.mode === 'pages' || activeTab?.mode === 'pty';
   const activeModeTabs = React.useMemo(() => {
     if (!activeTab) return [];
     const modeTabs = tabs.filter((tab) => tab.mode === activeTab.mode);
@@ -728,6 +729,18 @@ export const ContextPanel: React.FC<{ zone?: ContextZone; variant?: 'center' | '
                 ? <ContextPanelHeaderSlotProvider value={headerSlotEl}><WorkflowsPanel directory={effectiveDirectory || null} /></ContextPanelHeaderSlotProvider>
             : activeTab?.mode === 'pages' && !activeTab.targetPath
                 ? <ReceivedPagesTab />
+            : activeTab?.mode === 'pty'
+                ? (
+                  <React.Suspense fallback={null}>
+                    <ShellOutputPane
+                      key={activeTab.id}
+                      shellID={activeTab.dedupeKey}
+                      directory={activeTab.targetDirectory ?? effectiveDirectory}
+                      label={activeTab.label ?? activeTab.dedupeKey}
+                      visible={isOpen}
+                    />
+                  </React.Suspense>
+                )
         : null;
 
   const isFileTabActive = activeTab?.mode === 'file';

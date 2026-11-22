@@ -134,6 +134,15 @@ Use this doc when you ask an agent to change tool/header/description behavior.
 
 The picture viewer is a nested dialog in React and portals to the app's normal dialog layer. Portaling into the fullscreen page's dialog would put the viewer inside the parent's dimming filter, which also changes the containing block of the fixed viewer. While the viewer is open, only the page frame and its answer controls are inert. The viewer returns focus to the leaf outside that subtree, so focus cannot fall back into the page's frame. Annotation mode blocks picture opening in both page presentations, and a page click handler can remove its image before the bootstrap considers it for the gallery.
 
+### Why workflow tool results have their own renderer
+
+`WorkflowToolOutput` owns workflow result validation, state labels, structured
+answers and the live run's panel action. The general OpenChamber renderer keeps
+action dispatch and raw-result context. Run links still require an available
+panel and a directory from the live workflow store; a stored tool result alone
+does not establish that directory. Invalid results stay empty, and plain text
+answers remain unquoted while structured answers retain JSON formatting.
+
 ### Why editor interaction sends an empty dismissal report
 
 Focusing or clicking a page editor dismisses stale prose menus in other frames
