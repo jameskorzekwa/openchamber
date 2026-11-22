@@ -32,6 +32,8 @@ import { SessionSuggestionChip } from '@/components/chat/SessionSuggestionChip';
 import { SessionDoneHintRow } from '@/components/chat/SessionDoneHintRow';
 import { SessionReviewHintRow } from '@/components/chat/SessionReviewHintRow';
 import { BackgroundShellsStrip } from '@/components/chat/BackgroundShellsStrip';
+import { backgroundShellsRowKey, backgroundSubtasksRowKey } from '@/components/chat/composerRowKeys';
+import { BackgroundWorkBanner } from '@/components/chat/BackgroundWorkBanner';
 import { ComposerStatusStrip } from '@/components/chat/ComposerStatusStrip';
 import { agentLabel } from '@/lib/agentLabel';
 import { useWorktreeBootstrapPending } from '@/hooks/useWorktreeBootstrapPending';
@@ -132,7 +134,7 @@ export function useComposerRows({
 
     const backgroundShellsRow = !isBtwActive && !newSessionDraftOpen ? (
         <BackgroundShellsStrip
-            key={currentSessionId ?? ''}
+            key={backgroundShellsRowKey(currentSessionId)}
             sessionId={currentSessionId}
             directory={currentSessionDirectoryForSync ?? currentDirectory}
         />
@@ -213,7 +215,15 @@ export function useComposerRows({
     }
     const agentStatusRow = agentStatusText ? <ComposerStatusStrip text={agentStatusText} /> : null;
 
-    const persistentTopRows = folderMissingRow || trustPausedRow || worktreeSetupRow || creatingSessionRow || spaceWaitRow || machineUnavailableRow || goalRow || autoReviewRow || prWatchRow || extensionWaitRow || backgroundShellsRow || revertRow || queueRow || agentStatusRow ? (
+    const backgroundSubtasksRow = !isBtwActive && !newSessionDraftOpen ? (
+        <BackgroundWorkBanner
+            key={backgroundSubtasksRowKey(currentSessionId)}
+            sessionId={currentSessionId}
+            directory={currentSessionDirectoryForSync ?? currentDirectory}
+        />
+    ) : null;
+
+    const persistentTopRows = folderMissingRow || trustPausedRow || worktreeSetupRow || creatingSessionRow || spaceWaitRow || machineUnavailableRow || goalRow || autoReviewRow || prWatchRow || extensionWaitRow || backgroundShellsRow || backgroundSubtasksRow || revertRow || queueRow || agentStatusRow ? (
         <div data-composer-persistent-rows="">
             {folderMissingRow}
             {trustPausedRow}
@@ -226,6 +236,7 @@ export function useComposerRows({
             {prWatchRow}
             {extensionWaitRow}
             {backgroundShellsRow}
+            {backgroundSubtasksRow}
             {revertRow}
             {queueRow}
             {agentStatusRow}

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useSyncExternalStore } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -15,16 +15,16 @@ import { updateProgressPercent } from './updateProgress';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { openExternalUrl } from '@/lib/url';
 import { getCurrentIntlLocale, useI18n } from '@/lib/i18n';
-import { installWebUpdate, waitForUpdateApplied } from '@/lib/web-update';
+import { useUpdateStore } from '@/stores/useUpdateStore';
+import { canStartWebUpdate } from '@/components/update/web-update-status';
+import { createUpdateDialogSession } from './updateDialogSession';
+import { delay } from '@/lib/timing/delay';
 import { formatCanaryBuild, parseCanaryVersion } from '@/lib/updateChannel';
 import { formatReleaseDate, linkReleaseNoteMentions, parseReleaseNotesMarkdown, type ReleaseNotesContent } from '@/components/update/releaseNotes';
 import { ContainerUpdateNotice } from '@/components/update/ContainerUpdateNotice';
 import { ReleaseNotesBody } from '@/components/update/ReleaseNotesBody';
 import { ReleaseIllustration } from '@/components/update/ReleaseIllustration';
-import { useUpdateStore } from '@/stores/useUpdateStore';
 import { formatFileSize } from '@/lib/fileSize';
-
-type WebUpdateState = 'idle' | 'updating' | 'restarting' | 'reconnecting' | 'error' | 'failed';
 
 interface UpdateDialogProps {
   open: boolean;
@@ -168,11 +168,15 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
 }) => {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
-  const [webUpdateState, setWebUpdateState] = useState<WebUpdateState>('idle');
-  const [webError, setWebError] = useState<string | null>(null);
-  const [unwritableDirectory, setUnwritableDirectory] = useState<string | null>(null);
-  const [refusedInContainer, setRefusedInContainer] = useState(false);
-  const [stillRunningVersion, setStillRunningVersion] = useState<string | null>(null);
+  const isElectronHost = info?.packageManager === 'electron';
+  const updateSession = useMemo(() => createUpdateDialogSession({
+    open,
+    web: runtimeType === 'web',
+    electron: isElectronHost,
+    store: useUpdateStore,
+    reload: () => window.location.reload(),
+  }), [open, runtimeType, isElectronHost]);
+  const { phase: webUpdateState, error: webError } = useSyncExternalStore(updateSession.subscribe, updateSession.getSnapshot, updateSession.getSnapshot);
 
   const releaseUrl = info?.version
     ? (info.releaseUrl || `${GITHUB_RELEASES_URL}/tag/${parseCanaryVersion(info.version) ? 'canary' : `v${info.version}`}`)
@@ -205,27 +209,17 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
   const desktopHostInstall = isWebRuntime && info?.installBlocked === 'desktop-host';
   const manualInstall = isWebRuntime && info?.installBlocked === 'manual-install';
   const serviceManagerInstall = isWebRuntime && info?.installBlocked === 'service-manager';
-  const containerInstall = isWebRuntime && (info?.installBlocked === 'container' || refusedInContainer);
+  const containerInstall = isWebRuntime && info?.installBlocked === 'container';
   const webInstallBlocked = desktopHostInstall || containerInstall || manualInstall || serviceManagerInstall;
   const needsNewerOpenCode = isWebRuntime && info?.installBlocked === 'opencode-version';
   const isMobileRuntime = runtimeType === 'mobile';
-  const updateCommand = unwritableDirectory ? 'sudo openchamber update' : (info?.updateCommand || 'openchamber update');
-
-  useEffect(() => {
-    if (!open) {
-      setWebUpdateState('idle');
-      setWebError(null);
-      setUnwritableDirectory(null);
-      setRefusedInContainer(false);
-      setStillRunningVersion(null);
-    }
-  }, [open]);
+  const updateCommand = info?.updateCommand || 'openchamber update';
 
   const handleCopyCommand = async () => {
     const result = await copyTextToClipboard(updateCommand);
     if (result.ok) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      void delay(2000).then(() => setCopied(false));
     }
   };
 
@@ -233,61 +227,28 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
     await openExternalUrl(url);
   }, []);
   const handleWebUpdate = useCallback(async () => {
-    setWebUpdateState('updating');
-    setWebError(null);
-    setUnwritableDirectory(null);
-
-    const result = await installWebUpdate();
-
-    if (!result.success) {
-      if (result.refusedInContainer) {
-        setWebUpdateState('idle');
-        setRefusedInContainer(true);
-        return;
-      }
-      setWebUpdateState('error');
-      setWebError(result.error || t('updateDialog.error.updateFailed'));
-      setUnwritableDirectory(result.unwritableDirectory ?? null);
-      return;
-    }
-
-    if (result.autoRestart) {
-      setWebUpdateState('restarting');
-      await new Promise(resolve => setTimeout(resolve, 2000));
-    }
-
-    setWebUpdateState('reconnecting');
-
-    const applied = await waitForUpdateApplied(result.target, info?.currentVersion);
-
-    if (applied.status === 'applied') {
-      window.location.reload();
-    } else if (applied.status === 'install-failed' || applied.status === 'unchanged') {
-      setWebUpdateState('failed');
-      setStillRunningVersion(applied.currentVersion || info?.currentVersion || '');
-    } else {
-      setWebUpdateState('error');
-      setWebError(applied.status === 'failed' ? applied.error : t('updateDialog.error.takingLonger'));
-    }
-  }, [info?.currentVersion, t]);
+    await updateSession.start(info?.currentVersion, {
+      failed: t('updateDialog.error.updateFailed'),
+      takingLonger: t('updateDialog.error.takingLonger'),
+      installFailed: (runningVersion) => t('updateDialog.error.installFailed', { version: describeVersion(runningVersion, info?.version) }),
+    });
+  }, [updateSession, info?.currentVersion, info?.version, t]);
 
   const handleMobileUpdate = useCallback(() => {
     void handleOpenExternal(mobileUpdateUrl);
   }, [handleOpenExternal, mobileUpdateUrl]);
 
-  const isWebUpdating = webUpdateState !== 'idle' && webUpdateState !== 'error' && webUpdateState !== 'failed';
-  const installFailure = webUpdateState === 'failed' && stillRunningVersion !== null
-    ? t('updateDialog.error.installFailed', { version: describeVersion(stillRunningVersion, info?.version) })
-    : null;
+  const isWebUpdating = isWebRuntime && (webUpdateState === 'downloading'
+    || webUpdateState === 'installing'
+    || webUpdateState === 'restarting'
+    || webUpdateState === 'installed');
   const downloadReason = transfer?.status === 'failed' ? transfer.reason : null;
   const downloadFailure = downloadReason === 'missing-config' || error?.includes('app-update.yml')
     ? t('updateDialog.error.missingConfig')
     : transfer?.status === 'failed'
       ? [t('updateDialog.error.download'), downloadReason && downloadReason !== 'download' ? `(${downloadReason})` : null].filter(Boolean).join(' ')
       : null;
-  const updateError = unwritableDirectory
-    ? t('updateDialog.error.npmPermissionDenied', { directory: unwritableDirectory })
-    : downloadFailure || error || webError || installFailure || idleFailure;
+  const updateError = downloadFailure || error || (isWebRuntime ? webError : null) || idleFailure;
 
   const changelog = useMemo<ParsedChangelog | null>(() => {
     if (!info?.body) {
@@ -377,9 +338,10 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
               <div className="flex items-center gap-3">
                 <Spinner className="h-5 w-5 text-[var(--primary-base)]" />
                 <div className="typography-ui-label text-foreground">
-                  {webUpdateState === 'updating' && t('updateDialog.status.installingUpdate')}
+                  {webUpdateState === 'downloading' && t('updateDialog.status.downloadingPayload')}
+                  {webUpdateState === 'installing' && t('updateDialog.status.installingUpdate')}
                   {webUpdateState === 'restarting' && t('updateDialog.status.serverRestarting')}
-                  {webUpdateState === 'reconnecting' && t('updateDialog.status.waitingForServer')}
+                  {webUpdateState === 'installed' && t('updateDialog.status.updateInstalled')}
                 </div>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
@@ -444,7 +406,13 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
             </div>
           )}
 
-          {isWebRuntime && info?.packageManager !== 'electron' && info?.installBlocked !== 'manual-install' && !containerInstall && (serviceManagerInstall || webUpdateState === 'error' || webUpdateState === 'failed') && (
+          {isWebRuntime && webUpdateState === 'no-validated-release' && (
+            <div className="rounded-lg border border-[var(--surface-subtle)] px-4 py-3 text-sm text-muted-foreground">
+              {t('updateDialog.status.noValidatedRelease')}
+            </div>
+          )}
+
+          {isWebRuntime && info?.packageManager !== 'electron' && !manualInstall && !containerInstall && (serviceManagerInstall || webUpdateState === 'failed' || webUpdateState === 'rollback') && (
             <div className="space-y-2 mt-4">
               {serviceManagerInstall ? (
                 <p className="typography-meta text-muted-foreground">
@@ -453,7 +421,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
               ) : (
                 <div className="flex items-center gap-2 typography-meta text-muted-foreground">
                   <Icon name="terminal" className="h-4 w-4" />
-                  <span>{t(unwritableDirectory ? 'updateDialog.fallback.runAsRoot' : 'updateDialog.fallback.updateViaTerminal')}</span>
+                  <span>{t('updateDialog.fallback.updateViaTerminal')}</span>
                 </div>
               )}
               <div className="flex items-center gap-2 p-1 ps-3 bg-surface-elevated/50 rounded-md border border-border">
@@ -510,6 +478,9 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
 
         </div>
         <div className="shrink-0 border-t border-border px-5 py-3">
+        {isWebRuntime && webUpdateState === 'rollback' && (
+          <p className="mb-1 text-sm font-medium text-[var(--status-error)]">{t('updateDialog.status.rollbackComplete')}</p>
+        )}
         {updateError && (
           <p role="alert" className="mb-3 max-h-[18dvh] overflow-y-auto text-sm text-[var(--status-error)] [overflow-wrap:anywhere]">{updateError}</p>
         )}
@@ -610,16 +581,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({
               </Button>
             )}
 
-            {isWebRuntime && webUpdateState === 'failed' && (
-              <button
-                onClick={() => onOpenChange(false)}
-                className="flex items-center justify-center gap-2 px-5 py-2 rounded-md text-sm font-medium border border-[var(--border)] text-foreground hover:bg-[var(--interactive-hover)] transition-colors"
-              >
-                {t('dialog.common.actions.close')}
-              </button>
-            )}
-
-            {isWebRuntime && !isWebUpdating && webUpdateState !== 'failed' && !webInstallBlocked && (
+            {isWebRuntime && !isWebUpdating && !webInstallBlocked && canStartWebUpdate(webUpdateState) && (
               <button
                 onClick={handleWebUpdate}
                 disabled={needsNewerOpenCode}

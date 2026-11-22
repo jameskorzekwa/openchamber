@@ -12,6 +12,8 @@ import { localeSlicesPlugins } from './vite-locale-slices';
 import { oneByteChunksPlugin } from './vite-one-byte-chunks';
 import { preloadAppGraph } from './vite-preload-app-graph';
 import { PRODUCTION_ACCOUNT_API_URL, resolveAccountApiUrl, resolveAccountRelayUrl } from './server/lib/openchamber-account/endpoint';
+import { spawnSync } from 'node:child_process';
+import { resolveBuildRevision } from './server/lib/opencode/build-revision.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageJson = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'));
@@ -21,6 +23,27 @@ const enableReactScan = reactScanToggle === '1' || reactScanToggle === 'true' ||
 const themeDirectory = path.resolve(__dirname, '../ui/src/lib/theme/themes');
 const accountApiUrl = resolveAccountApiUrl(process.env);
 const accountRelayUrl = accountApiUrl && resolveAccountRelayUrl(accountApiUrl, process.env);
+const gitRevisionResult = spawnSync('git', ['rev-parse', 'HEAD'], {
+  cwd: __dirname,
+  encoding: 'utf8',
+  stdio: ['ignore', 'pipe', 'ignore'],
+});
+const buildRevision = resolveBuildRevision({
+  envRevision: process.env.OPENCHAMBER_BUILD_REVISION,
+  gitRevision: gitRevisionResult.status === 0 ? gitRevisionResult.stdout.trim() : undefined,
+  packageVersion: packageJson.version,
+});
+
+const buildRevisionAssetPlugin = () => ({
+  name: 'openchamber-build-revision-asset',
+  generateBundle(this: { emitFile: (asset: { type: 'asset'; fileName: string; source: string }) => void }) {
+    this.emitFile({
+      type: 'asset',
+      fileName: 'build-revision.json',
+      source: `${JSON.stringify({ revision: buildRevision })}\n`,
+    });
+  },
+});
 
 const reactCompiler = {};
 const reactCompilerPlugin = () => babel({ presets: [reactCompilerPreset(reactCompiler)] });
@@ -99,6 +122,7 @@ export default defineConfig({
       react: () => [react(), reactCompilerPlugin()],
       target: browserTarget,
     }),
+    buildRevisionAssetPlugin(),
     VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',
@@ -131,6 +155,7 @@ export default defineConfig({
     'import.meta.env.OPENCHAMBER_ACCOUNT_API_URL': JSON.stringify(accountApiUrl ?? ''),
     'import.meta.env.OPENCHAMBER_ACCOUNT_RELAY_URL': JSON.stringify(accountRelayUrl ?? ''),
     'import.meta.env.OPENCHAMBER_ACCOUNT_PRODUCTION_API_URL': JSON.stringify(PRODUCTION_ACCOUNT_API_URL),
+    __BUILD_REVISION__: JSON.stringify(buildRevision),
   },
   optimizeDeps: {
     include: ['@opencode/client'],

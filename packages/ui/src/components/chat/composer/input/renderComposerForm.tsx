@@ -423,6 +423,7 @@ export function renderComposerForm({
                     <div
                         className={cn("overflow-hidden", isComposerExpanded && 'flex flex-1 min-h-0 flex-col')}
                         data-composer-rows={isMobile ? 'true' : undefined}
+                        style={{ borderStartStartRadius: chatInputRadius, borderStartEndRadius: chatInputRadius }}
                     >
                         {parallel.isActive ? <ParallelComposerStrip parallel={parallel} project={parallelProjectRef} /> : null}
                         {composerTopRows}

@@ -40,6 +40,11 @@ For recurring code patterns a linter can detect, put the rule in `tools/oxlint/o
 
 ## Pull Request Handoff
 
+For this fork, read [repository workflow](docs/REPOSITORY-WORKFLOW.md) before
+preparing or merging a PR. There is no automated merge pipeline; every merge
+requires explicit informed owner approval for the exact head. Respect
+preparation-only review holds.
+
 `.agents/skills/triage-issues/references/product-stances.md` holds reusable maintainer decisions.
 
 The maintainer decides whether a feature exists and how it behaves. A maintainer request or recorded decision settles the behavior it specifies, including a deliberate change to existing behavior. Build and compare isolated local prototypes while choices are open. Resolve choices about defaults, shortcuts, gestures, controls, commands, wording, ordering or grouping before adopting them in the product. This includes turning behavior on or off for everyone. If a bug report appears to describe an intentional safeguard, check its purpose and resolve any open choice before removing it from the product.
