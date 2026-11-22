@@ -47,6 +47,7 @@ import {
   showDiagnosticTimeline,
 } from '@/lib/paletteCommands';
 import { appearanceCommands } from './commandPaletteAppearance';
+import { projectActionCommands, secondaryBuiltinCommands } from './commandPaletteBuiltinCommands';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { toastContextFileOpenFailure, validateContextFileOpen } from '@/lib/contextFileOpenGuard';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';
@@ -60,7 +61,6 @@ const EMPTY_PINNED_SESSION_IDS = new Set<string>();
 import { getSettingsNavIcon } from '@/lib/settings/metadata';
 import { Icon } from "@/components/icon/Icon";
 import { McpIcon } from '@/components/icons/McpIcon';
-import { ArrowsMerge } from '@/components/icons/ArrowsMerge';
 import { rankBySubsequence } from '@/lib/search/subsequenceSearch';
 import { matchSegments, type MatchRange } from '@/lib/search/matchSegments';
 import { MatchHighlight } from './MatchHighlight';
@@ -76,7 +76,6 @@ import { MessageHitItem } from './commandPaletteMessages';
 import { messageIndexingText } from './commandPaletteMessageStatus';
 import { requestReasoningReveal } from '@/components/chat/search/reasoningReveal';
 import { useObserveProjectActionRuns, useProjectActions } from '@/components/layout/projectActionsRunnerContext';
-import { resolveProjectActionIconName } from '@/lib/projectActions';
 import { isSessionDirectoryAdmitted } from '@/sync/session-admission-rule';
 import { useGuestActions, useGuestCommands } from '@/hooks/useGuestSurfaces';
 import { useGuestsStore } from '@/lib/guests/store';

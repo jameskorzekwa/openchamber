@@ -1033,6 +1033,9 @@ project write lock on every `syncProject` when the project path is known:
   - `GET /api/openchamber/scheduled-tasks/counts`
   - `GET /api/openchamber/scheduled-tasks/status`
   - `GET /api/openchamber/events`
+    - The initial `openchamber:event-stream-ready` envelope includes the
+      running package build revision. A hosted client with older assets reloads
+      once for that revision and uses session storage to prevent reload loops.
 
 An idle `/api/openchamber/events` stream carries one `openchamber:heartbeat`
 per interval. The client asks for the interval in the `heartbeat` query parameter
