@@ -27,6 +27,7 @@ import { splitTimelineDays, type TimelineActivity, type TimelineDay } from './ti
 import { gatherRunMembers } from './sessionSidebarZoneRuns';
 import { collapseRunEntries, isRunEntry, isWorktreeEntry, mergeWorktreeEntries, type ListedEntry, type RunEntry, type WorktreeInFolder } from './sessionSidebarEntries';
 import { collectGroupActivityNodes, collectWorkEntryActivityNodes } from './sessions/collapsedActivityState';
+import { collapseRunEntries, isRunEntry, type RunEntry, type SidebarEntry } from './sessionRunEntries';
 
 export type SessionSidebarActivityItem = {
   node: SessionNode;
@@ -189,6 +190,12 @@ export type SessionSidebarRowModelArgs = {
 export const sessionExpansionKey = (renderContext: SessionSidebarRenderContext, archived: boolean, sessionId: string): string => (
   `${renderContext}:${archived ? 'archived' : 'active'}:${sessionId}`
 );
+
+export const isSessionGroupCollapsed = (
+  collapsedGroups: ReadonlySet<string>,
+  groupKey: string,
+  group: Pick<SessionGroup, 'startsCollapsed'>,
+): boolean => (group.startsCollapsed === true) !== collapsedGroups.has(groupKey);
 
 export const runExpansionKey = (renderContext: SessionSidebarRenderContext, runKey: string): string => (
   `${renderContext}:active:run:${runKey}`
@@ -528,7 +535,7 @@ export const buildSessionSidebarRowModel = (args: SessionSidebarRowModelArgs): S
     for (const [id, session] of indexed.sessionsById) sessionById.set(id, session);
     if (projectId && isGroupWork(group) && !selectionWorks.has(groupKey)) selectionWorks.set(groupKey, Object.freeze({ group, projectId }));
     const ownerKey = getGroupFolderOwnerKey(projectId, group);
-    const storedCollapsed = args.collapsedGroups.has(groupKey);
+    const storedCollapsed = !search && isSessionGroupCollapsed(args.collapsedGroups, groupKey, group);
     const contentDepth = hideHeader ? 0 : placement.depth + 1;
     const status = args.groupStatusByKey.get(groupKey);
     const groupLoaded = !status || status.state === 'ready';
