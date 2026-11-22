@@ -17,6 +17,7 @@ export interface ScheduledTaskEventClient extends Response {
 }
 
 export interface ScheduledTaskRouteDependencies extends ScheduledTaskServiceDependencies {
+  openchamberBuildRevision?: string | undefined;
   projectConfigRuntime: ReturnType<typeof createProjectConfigRuntime>;
   scheduledTasksRuntime: ReturnType<typeof createScheduledTasksRuntime>;
   getOpenChamberEventClients: () => Set<ScheduledTaskEventClient>;
@@ -58,6 +59,7 @@ export const registerScheduledTaskRoutes = (app: Application, dependencies: Sche
     getOpenChamberEventClients,
     writeSseEvent,
     readWaitingPages,
+    openchamberBuildRevision,
     scheduledTaskService = createScheduledTaskService(dependencies),
   } = dependencies;
 
@@ -260,6 +262,7 @@ export const registerScheduledTaskRoutes = (app: Application, dependencies: Sche
           connectedAt: Date.now(),
           connectionId: client.openchamberConnectionId,
           pages,
+          buildRevision: openchamberBuildRevision,
         },
       });
     } catch {

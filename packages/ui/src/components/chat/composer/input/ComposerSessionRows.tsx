@@ -12,6 +12,8 @@ import { useScopedBlockingForms, useScopedBlockingPermissions, useSessionStatus 
 import { isBtwOpen, useBtwPanelState } from '../../btw/useBtwPanelState';
 import { AutoReviewStrip } from '../../AutoReviewStrip';
 import { BackgroundShellsStrip } from '../../BackgroundShellsStrip';
+import { BackgroundWorkBanner } from '../../BackgroundWorkBanner';
+import { backgroundShellsRowKey, backgroundSubtasksRowKey } from '../../composerRowKeys';
 import { ChatColumnSessionContext } from '../../chatColumnSession';
 import { ComposerStatusStrip } from '../../ComposerStatusStrip';
 import { ExtensionWaitStrip } from '../../ExtensionWaitStrip';
@@ -72,7 +74,8 @@ export function ComposerSessionRows({ folderMissing, busy, agentStatus, agentSet
                     <ChatColumnSessionContext.Provider value={sessionContext}><AutoReviewStrip /></ChatColumnSessionContext.Provider>
                     <PullRequestWatchStrip key={`pr-watch:${sessionId ?? ''}`} sessionId={sessionId} />
                     <ExtensionWaitStrip sessionId={sessionId} />
-                    <BackgroundShellsStrip key={sessionId ?? ''} sessionId={sessionId} directory={directory} />
+                    <BackgroundShellsStrip key={backgroundShellsRowKey(sessionId)} sessionId={sessionId} directory={directory} />
+                    <BackgroundWorkBanner key={backgroundSubtasksRowKey(sessionId)} sessionId={sessionId} directory={directory} />
                     <RevertedMessagesStrip sessionId={sessionId} directory={directory} />
                     <div inert={early}>
                         <QueuedMessagesStrip target={queueTarget} composerAgentName={composerAgentName} onEditMessage={onEditQueued} onSendMessage={onSendQueued} />

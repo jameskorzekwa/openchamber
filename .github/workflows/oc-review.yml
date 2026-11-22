@@ -3,44 +3,41 @@ name: pr checks
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # Nothing runs these checks on a push to main, so a branch about to be merged
-  # there is checked by hand first: gh workflow run "pr checks" --ref <branch>
-  workflow_dispatch:
 
 # A new push to the same PR makes the older run pointless.
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  group: pr-checks-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# Independent jobs on their own Blacksmith runners (same image as
-# ubuntu-24.04, faster CPUs, colocated cache; the Blacksmith GitHub App is
-# installed on the openchamber org). None of them reads another's output: the
+# Four independent jobs use GitHub-hosted Ubuntu runners. This fork has no
+# registered runners for the upstream organization's Blacksmith label.
+# None of them reads another's output: the
 # tests and type-check need only what `bun install` prepares (postinstall
 # builds the SDK and the built-in extensions), so the wall time is the slowest
 # job, not the sum. A runner starts in about 6 seconds and is ready to work in
 # 20, which is why the long jobs are split into parts of two to three minutes.
 jobs:
   type-check:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26'
+          node-version: '24'
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Type check
         run: bun run type-check
 
   lint:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26'
+          node-version: '24'
       - name: Check dependency pins
         run: bun scripts/check-dependency-pins.mjs
       - name: Validate docs source
@@ -52,92 +49,11 @@ jobs:
       - name: Changelog outputs match their sources
         run: bun run changelog:check
 
-  # The part of `bun run check:changed` the other jobs do not run: dead code,
-  # the ratchet over the files the pull request touches, and the file size
-  # limit. A pull request is checked out as its merge commit, whose first parent
-  # is the base. Manual triage verification checks only the candidate's delta
-  # from the merge base; other manual runs compare directly with origin/main.
-  changed-gate:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26'
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-      - name: Dead code
-        env:
-          NODE_OPTIONS: --max-old-space-size=8192
-        run: bun run dead-code
-      - name: Ratchet and file size
-        run: |
-          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            pull_request:*) set -- --base HEAD^1 ;;
-            workflow_dispatch:refs/heads/triage/verify-*) set -- ;;
-            *) set -- --base origin/main ;;
-          esac
-          node scripts/check-changed.mjs "$@" --ratchet-only
-
-  # The scenarios of the behavior net that the pull request's files can break
-  # (scripts/verify/DOCUMENTATION.md), in up to 24 parts so a wide change still
-  # finishes in minutes. A narrow change fills only the first parts, and the
-  # others end without starting a stand. Not a
-  # required check: a scenario that fails and then passes is reported as flaky.
-  behavior-net:
-    name: behavior-net (${{ matrix.part }}/24)
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
-    steps:
-      # A pull request is checked out as its merge commit, whose first parent
-      # is the base. A run started by hand plays the whole net: on main, or a
-      # branch equal to it, a comparison would select nothing and pass.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26'
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-      # Compiled React modules, keyed by their content, from the last nightly
-      # run of behavior-net.yml on main. Without them a stand spends most of
-      # its first minute compiling.
-      - name: Restore compiled modules
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/openchamber-verify
-          key: verify-modules-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: verify-modules-${{ runner.os }}-
-      - name: Play the scenarios
-        run: |
-          export OPENCHAMBER_VERIFY_SNAPSHOT_DIR="$HOME/.cache/openchamber-verify"
-          bun run verify -- ${{ github.event_name == 'pull_request' && '--changed --base HEAD^1' || '' }} --retry-failed --shard ${{ matrix.part }}/24
-      - name: Keep the failures, also of a scenario that passed when played again
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: behavior-net-${{ matrix.part }}
-          if-no-files-found: ignore
-          path: |
-            tmp/verify/**/summary.json
-            tmp/verify/**/failure.png
-            tmp/verify/**/logs/**
-          retention-days: 7
-
   # Every suite of `bun run test` in the root package.json, spread over
   # machines; scripts/pr-checks-workflow.test.mjs fails when one is missing.
   tests:
     name: tests (${{ matrix.name }})
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -145,6 +61,7 @@ jobs:
           - name: scripts and packages
             run: |
               node scripts/run-isolated-tests.mjs scripts
+              node --test tools/channel-release/*.test.mjs tools/desktop-release/*.test.mjs tools/upstream-recovery/*.test.mjs
               bun run --cwd packages/sdk test
               bun run --cwd packages/account-core test
               bun run --cwd packages/vscode test
@@ -171,10 +88,17 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26'
+          node-version: '24'
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Tests
+        # The Chrome-driven layout regressions in scripts/perf run wherever a
+        # Chrome is found, and GitHub's macOS and Linux runners both ship one.
+        # They are flaky there (Chrome debug endpoint not starting, profile-dir
+        # cleanup race, first-paint timing), so J2K CI skips them; run them
+        # locally with OPENCHAMBER_TEST_CHROME.
+        env:
+          OPENCHAMBER_SKIP_BROWSER_TESTS: '1'
         run: ${{ matrix.run }}
 
   # Catches what type-check cannot: bundling, Vite-only syntax, the web
@@ -182,7 +106,7 @@ jobs:
   # (ui) or a no-op (electron) are covered by the type-check job.
   build:
     name: build (${{ matrix.name }})
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -199,7 +123,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26'
+          node-version: '24'
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Build

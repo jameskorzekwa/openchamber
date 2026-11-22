@@ -64,7 +64,6 @@ const EMPTY_PINNED_SESSION_IDS = new Set<string>();
 import { getSettingsNavIcon } from '@/lib/settings/metadata';
 import { Icon } from "@/components/icon/Icon";
 import { McpIcon } from '@/components/icons/McpIcon';
-import { ArrowsMerge } from '@/components/icons/ArrowsMerge';
 import { rankBySubsequence } from '@/lib/search/subsequenceSearch';
 import { matchSegments, type MatchRange } from '@/lib/search/matchSegments';
 import { MatchHighlight } from './MatchHighlight';
