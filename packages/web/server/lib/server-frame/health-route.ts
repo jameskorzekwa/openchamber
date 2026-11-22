@@ -6,6 +6,8 @@ export interface HealthRouteDependencies {
   getHealthSnapshot: () => object;
   resolveServerId: () => Promise<string | null>;
   openchamberVersion: string;
+  openchamberBuildRevision: string;
+  serverStartedAt: string;
   runtimeName: string;
   compatibility: object;
   isLocalPeer: (req: Request) => boolean;
@@ -60,7 +62,7 @@ const publicHealthSchema = z.object({
   }).nullable().catch(null),
 });
 
-export const registerHealthRoute = ({ app, getHealthSnapshot, resolveServerId, openchamberVersion, runtimeName, compatibility, isLocalPeer }: HealthRouteDependencies) => {
+export const registerHealthRoute = ({ app, getHealthSnapshot, resolveServerId, openchamberVersion, openchamberBuildRevision, serverStartedAt, runtimeName, compatibility, isLocalPeer }: HealthRouteDependencies) => {
   app.get('/health', async (req, res) => {
     const serverId = await resolveServerId();
     const identity: Record<string, string> = {};
@@ -69,13 +71,15 @@ export const registerHealthRoute = ({ app, getHealthSnapshot, resolveServerId, o
       status: 'ok',
       timestamp: new Date().toISOString(),
       openchamberVersion,
+      openchamberBuildRevision,
       runtime: runtimeName,
       compatibility,
       ...identity,
     };
     const snapshot = getHealthSnapshot();
     if (isLocalPeer(req)) {
-      return res.json({ ...liveness, ...snapshot });
+      // The restart supervisor matches this process identity over loopback.
+      return res.json({ ...liveness, pid: process.pid, startedAt: serverStartedAt, ...snapshot });
     }
     return res.json({ ...liveness, ...publicHealthSchema.parse(snapshot) });
   });
