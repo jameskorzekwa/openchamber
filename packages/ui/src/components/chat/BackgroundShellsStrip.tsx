@@ -25,6 +25,8 @@ import { ToolScrollableSection } from './message/parts/toolRow/ToolScrollableSec
 import { useShellOutput } from './message/parts/useShellOutput';
 import { backgroundImagesOfSessions, useBackgroundImagesStore } from '@/sync/background-images';
 import type { RunningImageJob } from '@/lib/opencode/background-image';
+import { useOpenShellOutput } from './useOpenShellOutput';
+import { AgentWaitingLabel, BACKGROUND_ROW_GROUP_CLASS, BackgroundRowIcon } from './backgroundRowStyle';
 
 interface BackgroundShellsStripProps {
   sessionId: string | null;
@@ -113,7 +115,11 @@ const ShellRow: React.FC<{
   onToggle: (shellID: string) => void;
   stopping: boolean;
   onStop: (shell: TrackedShell) => void;
-}> = ({ shell, fromSubagent, expanded, onToggle, stopping, onStop }) => {
+  /** Opens the read-only output panel; null where there is no side panel. */
+  onOpenOutput: ((shell: TrackedShell) => void) | null;
+  /** The group's only row carries the "Agent waiting" tag. */
+  showWaiting?: boolean;
+}> = ({ shell, fromSubagent, expanded, onToggle, stopping, onStop, onOpenOutput, showWaiting = false }) => {
   const { t } = useI18n();
   const stoppingFromRow = useForegroundShellStopping(shell.id);
   const outputId = React.useId();
@@ -142,7 +148,8 @@ const ShellRow: React.FC<{
                 wrapsTitle && 'h-auto min-h-8 whitespace-normal',
               )}
             >
-              <Icon name="terminal-box" className="size-3.5 shrink-0" aria-hidden="true" />
+              <BackgroundRowIcon name="terminal-box" />
+              {showWaiting ? <AgentWaitingLabel /> : null}
               {title ? (
                 <ShellCallLabel
                   title={title}
@@ -175,6 +182,26 @@ const ShellRow: React.FC<{
           </TooltipContent>
         </Tooltip>
         <ShellElapsed startedAt={shell.startedAt} />
+        {onOpenOutput ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onOpenOutput(shell)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  aria-label={t('chat.backgroundShells.openOutputAria', { command: shell.command })}
+                  className="shrink-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
+                >
+                  <Icon name="terminal-window" className="size-3.5" aria-hidden="true" />
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6}>{t('chat.backgroundShells.openOutput')}</TooltipContent>
+          </Tooltip>
+        ) : null}
         <Tooltip>
           <TooltipTrigger asChild>
             <span className="inline-flex shrink-0">
@@ -219,12 +246,17 @@ const ShellRow: React.FC<{
 
 const imageName = (path: string): string => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
-const ImageRow: React.FC<{ job: RunningImageJob; fromSubagent: boolean }> = ({ job, fromSubagent }) => {
+/**
+ * An image being generated. OpenCode has no route that cancels an image job,
+ * so the row has no Stop.
+ */
+const ImageRow: React.FC<{ job: RunningImageJob; fromSubagent: boolean; showWaiting?: boolean }> = ({ job, fromSubagent, showWaiting = false }) => {
   const { t } = useI18n();
 
   return (
     <div className="flex oc-composer-row items-center gap-2 ps-3 pe-3">
-      <Icon name="image" className="size-3.5 shrink-0 text-muted-foreground" />
+      <BackgroundRowIcon name="image" />
+      {showWaiting ? <AgentWaitingLabel /> : null}
       <span className="shrink-0 typography-ui-label text-foreground">{t('chat.backgroundImages.generating')}</span>
       <Tooltip delayDuration={COMMAND_TOOLTIP_DELAY_MS}>
         <TooltipTrigger asChild>
@@ -263,6 +295,11 @@ export const BackgroundShellsStrip: React.FC<BackgroundShellsStripProps> = React
     });
   }, []);
   const foregroundStoppingIds = useForegroundShellStoppingIds();
+  const openShellOutput = useOpenShellOutput(directory ?? null);
+  const openOutput = React.useMemo(
+    () => (openShellOutput ? (shell: TrackedShell) => openShellOutput(shell.id, shell.directory, shell.command) : null),
+    [openShellOutput],
+  );
 
   const count = shells.length + images.length;
   if (!sessionId || count === 0) return null;
@@ -281,14 +318,16 @@ export const BackgroundShellsStrip: React.FC<BackgroundShellsStripProps> = React
         onToggle={toggleShell}
         stopping={stoppingIds.has(shell.id)}
         onStop={stopOne}
+        onOpenOutput={openOutput}
+        showWaiting={count === 1}
       />
     )),
-    ...images.map((job) => <ImageRow key={job.id} job={job} fromSubagent={job.sessionID !== sessionId} />),
+    ...images.map((job) => <ImageRow key={job.id} job={job} fromSubagent={job.sessionID !== sessionId} showWaiting={count === 1} />),
   ];
 
   if (count === 1) {
     return (
-      <div role="group" className="border-b border-edge" aria-label={ariaLabel}>
+      <div role="group" className={BACKGROUND_ROW_GROUP_CLASS} aria-label={ariaLabel}>
         <ScrollableOverlay outerClassName={listHeight} disableHorizontal preventOverscroll>
           {rows}
         </ScrollableOverlay>
@@ -297,7 +336,7 @@ export const BackgroundShellsStrip: React.FC<BackgroundShellsStripProps> = React
   }
 
   return (
-    <div role="group" className="border-b border-edge" aria-label={ariaLabel}>
+    <div role="group" className={BACKGROUND_ROW_GROUP_CLASS} aria-label={ariaLabel}>
       <div className="flex oc-composer-row items-center gap-2 ps-3 pe-1.5">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -311,7 +350,8 @@ export const BackgroundShellsStrip: React.FC<BackgroundShellsStripProps> = React
               aria-controls={expanded ? listId : undefined}
               className="min-w-0 flex-1 shrink justify-start gap-2 px-0 text-sm font-normal normal-case text-muted-foreground hover:!bg-transparent hover:text-foreground has-[>svg]:px-0"
             >
-              <Icon name={shells.length === 0 ? 'image' : 'terminal-box'} className="size-3.5 shrink-0" aria-hidden="true" />
+              <BackgroundRowIcon name={shells.length === 0 ? 'image' : 'terminal-box'} />
+              <AgentWaitingLabel />
               <span className="min-w-0 flex-1 truncate text-start">
                 {images.length === 0
                   ? t('chat.backgroundShells.count', { count })
