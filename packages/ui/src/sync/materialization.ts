@@ -1,5 +1,5 @@
 import type { Message, Part } from "@/lib/opencode/model"
-import { confirmedOptimisticIDs, mergeMessages, type OptimisticItem } from "./optimistic"
+import { confirmedOptimisticIDs, isOlderThan, mergeMessages, type OptimisticItem } from "./optimistic"
 import type { SessionMaterializationReason } from "./event-reducer"
 import { toolContentShellChars } from "@/lib/opencode/toolContentShells"
 
@@ -34,18 +34,34 @@ export type MaterializeSessionSnapshotsResult = {
 export function materializeFetchedSessionPage(
   state: MaterializedState,
   sessionID: string,
-  page: { session: Message[]; partsByMessageID: ReadonlyMap<string, Part[]> },
+  page: { session: Message[]; partsByMessageID: ReadonlyMap<string, Part[]>; complete?: boolean },
   optimistic: Map<string, OptimisticItem>,
   mode: "merge" | "prepend" | "replace" | "initial",
 ): MaterializeSessionSnapshotsResult {
   for (const messageID of confirmedOptimisticIDs(page, optimistic.values())) optimistic.delete(messageID)
   const pageIDs = new Set(page.session.map((message) => message.id))
-  const outstanding = mode === "initial" || mode === "replace"
+  const windowed = mode === "initial" || mode === "replace"
+  // A window load that does not reach an optimistic message has moved past
+  // it: the server already holds it in older history. Drop it rather than
+  // re-adding it after the window's newest messages.
+  const outsideWindow = new Set<string>()
+  if (windowed && !page.complete) {
+    for (const [messageID, item] of optimistic) {
+      if (pageIDs.has(messageID) || !isOlderThan(item.message, page.session[0])) continue
+      outsideWindow.add(messageID)
+      optimistic.delete(messageID)
+    }
+  }
+  const outstanding = windowed
     ? (state.message[sessionID] ?? []).filter((message) => !pageIDs.has(message.id) && optimistic.get(message.id)?.message === message)
     : []
-  const base = outstanding.length === 0 ? state : {
+  const base = outstanding.length === 0 && outsideWindow.size === 0 ? state : {
     ...state,
-    message: { ...state.message, [sessionID]: state.message[sessionID].filter((message) => !outstanding.includes(message)) },
+    message: {
+      ...state.message,
+      [sessionID]: (state.message[sessionID] ?? []).filter((message) => !outstanding.includes(message) && !outsideWindow.has(message.id)),
+    },
+    part: dropParts(state.part, outsideWindow),
   }
   let materialized = materializeSessionSnapshots(
     base,
@@ -63,6 +79,13 @@ export function materializeFetchedSessionPage(
     })))
   }
   return materialized
+}
+
+function dropParts(part: Record<string, Part[]>, messageIDs: ReadonlySet<string>): Record<string, Part[]> {
+  if (![...messageIDs].some((messageID) => Object.prototype.hasOwnProperty.call(part, messageID))) return part
+  const next = { ...part }
+  for (const messageID of messageIDs) delete next[messageID]
+  return next
 }
 
 export type SessionMaterializationStatus = {

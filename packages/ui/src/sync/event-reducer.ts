@@ -452,12 +452,12 @@ export function applyDirectoryEvent(
           next[messageIndex] = info
         } else {
           next.splice(messageIndex, 1)
-          insertMessageInEventOrder(next, info)
+          insertMessageInEventOrder(next, info, { outsideWindow: "first" })
         }
         draft.message[info.sessionID] = next
       } else {
         const next = [...messages]
-        insertMessageInEventOrder(next, info)
+        if (insertMessageInEventOrder(next, info, { outsideWindow: "drop" }) < 0) return false
         draft.message[info.sessionID] = next
       }
       return true
@@ -489,7 +489,7 @@ export function applyDirectoryEvent(
         next[messageIndex] = updated
       } else {
         next.splice(messageIndex, 1)
-        insertMessageInEventOrder(next, updated)
+        insertMessageInEventOrder(next, updated, { outsideWindow: "first" })
       }
       draft.message[sessionID] = next
       return true

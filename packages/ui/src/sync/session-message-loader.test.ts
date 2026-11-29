@@ -909,6 +909,66 @@ describe("cached transcripts after a stream gap", () => {
     childStores.disposeAll()
   })
 
+  test("a replacing window drops an optimistic prompt it moved past instead of re-adding it at the tail", async () => {
+    const target = { directory: "/repo", sessionID: "session-replace-optimistic" }
+    const server = createHistoryServer(target.sessionID)
+    server.append(40, 4)
+    const { childStores, loader } = createLoader(server.getPage)
+    await loader.ensure(target)
+
+    // A prompt sent optimistically; the server's record reaches this device
+    // only by a live event, which replaces the row but not the optimistic entry.
+    const prompt = createRecord(target.sessionID, "msg_00040", 41)
+    loader.optimisticAdd({ ...target, message: prompt.info, parts: prompt.parts })
+    server.records.push(prompt)
+    const store = childStores.getChild(target.directory)!
+    const delivered = { ...prompt.info }
+    store.setState({
+      message: { ...store.getState().message, [target.sessionID]: store.getState().message[target.sessionID].map((message) => message.id === prompt.info.id ? delivered : message) },
+    })
+    expect(loader.hasOptimistic({ ...target, messageID: prompt.info.id })).toBe(true)
+
+    // Many more turns push it out of the newest window; a gap forces a replace.
+    server.append(400, 10)
+    loader.markHistoryStale()
+    await loader.refreshTail(target, 30)
+
+    const ids = messageIDs(childStores, target)
+    expect(ids.at(-1)).toBe(server.records.at(-1)!.info.id)
+    expect(ids.includes(prompt.info.id)).toBe(false)
+    expect(ids).toEqual(server.records.slice(-ids.length).map((record) => record.info.id))
+    expect(store.getState().part[prompt.info.id]).toBe(undefined)
+    expect(loader.hasOptimistic({ ...target, messageID: prompt.info.id })).toBe(false)
+
+    // Older history restores it in its place.
+    for (let reads = 0; !loader.getSnapshot(target).complete && reads < 20; reads += 1) await loader.loadOlder(target)
+    expect(messageIDs(childStores, target)).toEqual(server.records.map((record) => record.info.id))
+    loader.dispose()
+    childStores.disposeAll()
+  })
+
+  test("the server's record of an optimistic prompt confirms it unless a load is reading", async () => {
+    const target = { directory: "/repo", sessionID: "session-delivered" }
+    const server = createHistoryServer(target.sessionID)
+    server.append(4, 4)
+    const { childStores, loader } = createLoader(server.getPage)
+    await loader.ensure(target)
+    const prompt = createRecord(target.sessionID, "msg_00004", 5)
+    loader.optimisticAdd({ ...target, message: prompt.info, parts: prompt.parts })
+
+    const reading = loader.refreshTail(target, 30)
+    loader.optimisticDelivered({ ...target, messageID: prompt.info.id })
+    expect(loader.hasOptimistic({ ...target, messageID: prompt.info.id })).toBe(true)
+    await reading
+    expect(messageIDs(childStores, target).at(-1)).toBe(prompt.info.id)
+
+    loader.optimisticDelivered({ ...target, messageID: prompt.info.id })
+    expect(loader.hasOptimistic({ ...target, messageID: prompt.info.id })).toBe(false)
+    loader.optimisticDelivered({ directory: "/elsewhere", sessionID: "unknown", messageID: prompt.info.id })
+    loader.dispose()
+    childStores.disposeAll()
+  })
+
   test("a replacing window decides by the read, not by clocks, and older history restores the skewed reply", async () => {
     const target = { directory: "/repo", sessionID: "session-replace-skew" }
     const server = createHistoryServer(target.sessionID)
