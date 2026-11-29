@@ -430,6 +430,11 @@ export function handleEvent(
       { directory: resolvedDirectory, sessionID }, draft.message[sessionID] ?? [],
     )
   }
+  if (payload.type === "message.updated") {
+    // The server's own record of an optimistic send: it is no longer optimistic.
+    const { info } = payload.properties
+    getImperativeSessionMessageLoader()?.optimisticDelivered({ directory: resolvedDirectory, sessionID: info.sessionID, messageID: info.id })
+  }
   if (reducerChanged && (payload.type === "session.patched" || payload.type === "session.deleted")) {
     recordDirectoryRecoveryEvent(store, payload)
   }

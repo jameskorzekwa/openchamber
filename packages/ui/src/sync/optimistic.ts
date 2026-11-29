@@ -19,6 +19,16 @@ export function confirmedOptimisticIDs(
   return confirmed
 }
 
+/**
+ * True when `message` precedes `reference` by both its time-sortable id and
+ * its creation time. Requiring both keeps id rollover and clock skew from
+ * reading a newer message as older.
+ */
+export function isOlderThan(message: Message, reference: Message | undefined): boolean {
+  if (!reference) return false
+  return message.id < reference.id && message.time.created < reference.time.created
+}
+
 export function mergeMessages<T extends Message>(
   existingMessages: T[],
   incomingMessages: readonly T[],

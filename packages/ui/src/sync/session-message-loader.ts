@@ -4,7 +4,7 @@ import { findCompletedReplyIds } from "@/lib/messages/latestReply"
 import { olderMessagesCursor } from "@/lib/opencode/messageCursor"
 import type { ChildStoreManager, DirectoryStore } from "./child-store"
 import { retry } from "./retry"
-import type { OptimisticItem } from "./optimistic"
+import { isOlderThan, type OptimisticItem } from "./optimistic"
 import { findMessageIndex, insertMessageInEventOrder } from "./message-ordering"
 import { getSessionMaterializationStatus, materializeFetchedSessionPage } from "./materialization"
 import {
@@ -148,16 +148,23 @@ const withoutHistoryOutsideWindow = (
   state: DirectoryStore,
   sessionID: string,
   page: FetchedPage,
-  optimistic: ReadonlyMap<string, OptimisticItem>,
+  optimistic: Map<string, OptimisticItem>,
   preserved: ReadonlySet<string>,
   heldBeforeRead: ReadonlyMap<string, number>,
 ): DirectoryStore => {
   const messages = state.message[sessionID]
   if (!messages) return state
   const pageIDs = new Set(page.session.map((message) => message.id))
+  const oldest = page.session[0]
   const dropped: string[] = []
   const kept = messages.filter((message) => {
-    if (pageIDs.has(message.id) || optimistic.has(message.id) || preserved.has(message.id) || heldBeforeRead.get(message.id) !== message.time.created) return true
+    if (pageIDs.has(message.id) || preserved.has(message.id)) return true
+    if (optimistic.has(message.id)) {
+      if (!isOlderThan(message, oldest)) return true
+      optimistic.delete(message.id)
+    } else if (heldBeforeRead.get(message.id) !== message.time.created) {
+      return true
+    }
     dropped.push(message.id)
     return false
   })
@@ -682,7 +689,26 @@ export class SessionMessageLoader {
   optimisticConfirm(input: SessionMessageTarget & { messageID: string }): void {
     const target = this.normalizeTarget(input)
     if (!target) return
-    this.getEntry(target).optimistic.delete(input.messageID)
+    this.entries.get(this.keyFor(target))?.optimistic.delete(input.messageID)
+  }
+
+  /**
+   * The server announced its own record of an optimistic message, so history
+   * now holds it. A load already reading may have read before the server
+   * wrote it; the entry then stays until a page confirms it or a window moves
+   * past it (`materializeFetchedSessionPage`).
+   */
+  optimisticDelivered(input: SessionMessageTarget & { messageID: string }): void {
+    const target = this.normalizeTarget(input)
+    if (!target) return
+    const entry = this.entries.get(this.keyFor(target))
+    if (!entry || entry.inflight) return
+    entry.optimistic.delete(input.messageID)
+  }
+
+  hasOptimistic(input: SessionMessageTarget & { messageID: string }): boolean {
+    const target = this.normalizeTarget(input)
+    return Boolean(target && this.entries.get(this.keyFor(target))?.optimistic.has(input.messageID))
   }
 
   invalidateSession(target: SessionMessageTarget, preservedMessages: readonly Message[] = []): void {
