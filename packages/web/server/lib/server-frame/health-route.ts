@@ -10,7 +10,7 @@ export interface HealthRouteDependencies {
   compatibility: object;
   isLocalPeer: (req: Request) => boolean;
   openchamberBuildRevision?: string;
-  localIdentity?: object;
+  localIdentity?: () => object;
 }
 
 const UNCLASSIFIED_START_ERROR = 'OpenCode failed to start; details are available on the server machine';
@@ -70,14 +70,14 @@ export const registerHealthRoute = ({ app, getHealthSnapshot, resolveServerId, o
       status: 'ok',
       timestamp: new Date().toISOString(),
       openchamberVersion,
-      ...(openchamberBuildRevision ? { openchamberBuildRevision } : {}),
       runtime: runtimeName,
       compatibility,
       ...identity,
     };
+    if (openchamberBuildRevision) Object.assign(liveness, { openchamberBuildRevision });
     const snapshot = getHealthSnapshot();
     if (isLocalPeer(req)) {
-      return res.json({ ...liveness, ...localIdentity, ...snapshot });
+      return res.json({ ...liveness, ...localIdentity?.(), ...snapshot });
     }
     return res.json({ ...liveness, ...publicHealthSchema.parse(snapshot) });
   });

@@ -402,7 +402,7 @@ describe('OpenChamber validated update routes', () => {
 
   it('queues only the restart through systemd after installation', async () => {
     const { app, installer } = createApp({
-      environment: { INVOCATION_ID: 'systemd', OPENCHAMBER_SYSTEMD_UNIT: 'openchamber@home.service' },
+      environment: { INVOCATION_ID: 'systemd', MANAGERPID: '900', OPENCHAMBER_SYSTEMD_UNIT: 'openchamber@home.service' },
     });
     await request(app).post('/api/openchamber/update-install').expect(202);
     await vi.waitFor(() => expect(spawnSync).toHaveBeenCalledTimes(2));
@@ -448,9 +448,23 @@ describe('OpenChamber validated update routes', () => {
 
   it('restores the systemd service before installer selection rollback when restart handoff fails', async () => {
     spawnSync.mockReturnValue({ status: 1, stdout: '', stderr: 'queue failed' });
-    const { app } = createApp({ environment: { INVOCATION_ID: 'systemd' } });
+    const { app } = createApp({ environment: { INVOCATION_ID: 'systemd', MANAGERPID: '900' } });
     await request(app).post('/api/openchamber/update-install').expect(500);
     await vi.waitFor(() => expect(rollbackService).toHaveBeenCalledOnce());
+  });
+
+  it.each([
+    ['a non-root', 1000, 'under a non-root user'],
+    ['a root', 0, 'manage only systemd user services'],
+  ])('refuses %s system unit before the installer starts, since only the user manager runs the restart', async (_label, uid, reason) => {
+    const { app, installer } = createApp({ uid, environment: { INVOCATION_ID: 'systemd' } });
+    const response = await request(app).post('/api/openchamber/update-install').expect(409);
+    expect(response.body.code).toBe('SYSTEM_UNIT_UPDATE_MANUAL');
+    expect(response.body.error).toContain('openchamber.service');
+    expect(response.body.error).toContain(reason);
+    expect(installer.beginInstall).not.toHaveBeenCalled();
+    expect(spawnSync).not.toHaveBeenCalled();
+    expect(migrateSystemdServiceToManagedLauncher).not.toHaveBeenCalled();
   });
 
   it('rejects malformed systemd ownership and concurrent installs', async () => {

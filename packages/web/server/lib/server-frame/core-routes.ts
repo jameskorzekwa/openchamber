@@ -294,7 +294,7 @@ export const registerServerStatusRoutes = (app: Application, dependencies: Serve
 
   registerHealthRoute({
     app, getHealthSnapshot, resolveServerId, openchamberVersion, runtimeName, compatibility, isLocalPeer,
-    openchamberBuildRevision, localIdentity: { pid: process.pid, startedAt: serverStartedAt },
+    openchamberBuildRevision, localIdentity: () => ({ pid: process.pid, startedAt: serverStartedAt }),
   });
 
   const requireLocalDiagnostics: RequestHandler = (req, res, next) => {
