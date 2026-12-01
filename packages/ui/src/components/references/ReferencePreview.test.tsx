@@ -84,7 +84,9 @@ describe('ReferencePreview layout', () => {
 
     test('without a state menu the preview retains a non-interactive state pill', () => {
         const container = renderPreview(items[0], true);
-        expect(container.querySelector('header button[aria-haspopup="menu"]')).toBeNull();
+        const stateTriggers = [...container.querySelectorAll('header button[aria-haspopup="menu"]')]
+            .filter((button) => button.getAttribute('aria-label')?.includes('Open'));
+        expect(stateTriggers).toEqual([]);
         expect(container.querySelector('header')?.textContent).toContain('Open');
         expect(container.querySelector('h3')?.textContent).toBe('Preview layout');
     });

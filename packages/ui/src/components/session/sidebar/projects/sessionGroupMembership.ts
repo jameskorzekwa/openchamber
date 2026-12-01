@@ -47,3 +47,9 @@ export const groupHasExpansionMembershipChange = (
   };
   return group.sessions.some(visit);
 };
+
+export const isSessionGroupCollapsed = (
+  collapsedGroups: ReadonlySet<string>,
+  groupKey: string,
+  group: Pick<SessionGroup, 'startsCollapsed'>,
+): boolean => (group.startsCollapsed === true) !== collapsedGroups.has(groupKey);
