@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { Message } from "@/lib/opencode/model"
 import {
   insertMessageInEventOrder,
+  isBeforeLoadedWindow,
   messagesBefore,
   messagesFrom,
 } from "./message-ordering"
@@ -66,6 +67,31 @@ describe("message chronology", () => {
     messages.splice(messages.indexOf(second), 1)
     insertMessageInEventOrder(messages, delivered)
     expect(messages).toEqual([first, step, delivered, third])
+  })
+
+  test("a message older than the whole loaded window is dropped or placed first, never appended", () => {
+    const newer = message("msg_00050", 50)
+    const newest = message("msg_00060", 60)
+    const old = message("msg_00010", 10)
+
+    const dropped = [newer, newest]
+    expect(insertMessageInEventOrder(dropped, old, { outsideWindow: "drop" })).toBe(-1)
+    expect(dropped).toEqual([newer, newest])
+
+    const first = [newer, newest]
+    expect(insertMessageInEventOrder(first, old, { outsideWindow: "first" })).toBe(0)
+    expect(first).toEqual([old, newer, newest])
+
+    // Without the option, or when only one of id and clock reads older, the
+    // arrival order still holds.
+    const plain = [newer, newest]
+    insertMessageInEventOrder(plain, old)
+    expect(plain).toEqual([newer, newest, old])
+    const skewed = [newer, newest]
+    const rollover = message("msg_00001", 70)
+    insertMessageInEventOrder(skewed, rollover, { outsideWindow: "drop" })
+    expect(skewed).toEqual([newer, newest, rollover])
+    expect(isBeforeLoadedWindow([], old)).toBe(false)
   })
 
   test("splits a revert branch by marker position instead of ID value", () => {

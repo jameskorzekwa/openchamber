@@ -493,7 +493,7 @@ export function applyDirectoryEvent(
         const next = [...messages]
         if (existing.time.created !== info.time.created) {
           next.splice(messageIndex, 1)
-          insertMessageInEventOrder(next, info)
+          insertMessageInEventOrder(next, info, { outsideWindow: "first" })
         } else if (isPendingInboxMessage(existing) && !isPendingInboxMessage(info)) {
           next.splice(messageIndex, 1)
           insertMessageAboveWaiting(next, info)
@@ -503,7 +503,7 @@ export function applyDirectoryEvent(
         draft.message[info.sessionID] = next
       } else {
         const next = [...messages]
-        insertMessageInEventOrder(next, info)
+        if (insertMessageInEventOrder(next, info, { outsideWindow: "drop" }) < 0) return false
         draft.message[info.sessionID] = next
       }
       return true
@@ -534,7 +534,7 @@ export function applyDirectoryEvent(
       const next = [...messages]
       if (existing.time.created !== updated.time.created) {
         next.splice(messageIndex, 1)
-        insertMessageInEventOrder(next, updated)
+        insertMessageInEventOrder(next, updated, { outsideWindow: "first" })
       } else if (isPendingInboxMessage(existing) && !isPendingInboxMessage(updated)) {
         next.splice(messageIndex, 1)
         insertMessageAboveWaiting(next, updated)

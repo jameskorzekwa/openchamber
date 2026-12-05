@@ -686,6 +686,21 @@ describe("ordering and trimming", () => {
     expect(draft.message.ses_1).toEqual([legacy, current])
   })
 
+  test("an unknown message older than the loaded window is not appended after newer turns", () => {
+    const loaded = [assistant({ id: "msg_00050", time: { created: 50 } }), assistant({ id: "msg_00060", time: { created: 60 } })]
+    const draft = state({ message: { ses_1: loaded } })
+    const old = assistant({ id: "msg_00010", time: { created: 10 } })
+
+    expect(apply(draft, { type: "message.updated", properties: { info: old } })).toBe(false)
+    expect(draft.message.ses_1).toEqual(loaded)
+
+    // A loaded message whose clock moved before the window goes first.
+    const moved = { ...loaded[1], id: "msg_00040", time: { created: 40 } } as Message
+    const withMoved = state({ message: { ses_1: [loaded[0], { ...moved, time: { created: 70 } } as Message] } })
+    expect(apply(withMoved, { type: "message.updated", properties: { info: moved } })).toBe(true)
+    expect(withMoved.message.ses_1.map((message) => message.id)).toEqual(["msg_00040", "msg_00050"])
+  })
+
   test("keeps parts of one message in arrival order across the part id rollover", () => {
     const legacyPart: Part = { id: "prt_ffffffffffffLegacy", messageID: "msg_a", sessionID: "ses_1", type: "text", text: "legacy" }
     const currentPart: Part = { id: "prt_000000000000Current", messageID: "msg_a", sessionID: "ses_1", type: "text", text: "current" }
