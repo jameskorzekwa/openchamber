@@ -47,3 +47,10 @@ export const groupHasExpansionMembershipChange = (
   };
   return group.sessions.some(visit);
 };
+
+/** A group's stored toggle flips its default: archived groups start folded. */
+export const isSessionGroupCollapsed = (
+  collapsedGroups: ReadonlySet<string>,
+  groupKey: string,
+  group: Pick<SessionGroup, 'startsCollapsed'>,
+): boolean => (group.startsCollapsed === true) !== collapsedGroups.has(groupKey);
