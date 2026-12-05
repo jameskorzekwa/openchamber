@@ -393,7 +393,9 @@ describe('managed OpenCode config file', () => {
     current.settings = { agentControlToolEnabled: false, agentScheduleToolEnabled: false, agentWebToolEnabled: true, agentKnowledgeToolEnabled: false, agentRenderToolEnabled: false, agentSecretToolEnabled: false };
     await runtime.refreshManagedConfigFile();
 
-    expect((await readConfigFile()).plugins).toHaveLength(5);
+    const { plugins } = await readConfigFile();
+    expect(plugins).toHaveLength(6);
+    expect(plugins.slice(0, 2)).toEqual(['-opencode.browser', '-opencode.tool.codemode-agents']);
     expect(agentToolRuntime.materializePlugin.mock.lastCall?.[0]).toEqual({
       includeControl: false,
       includeSchedule: false,

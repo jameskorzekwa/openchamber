@@ -239,7 +239,8 @@ export async function exerciseDiffHunkActions(snapshotCase?: 'cold' | 'cached' |
     deferVersions = true;
     contentRevision += 1;
     await render();
-    expect(container.querySelector('[data-hunk-actions]')).toBeNull();
+    // The shown diff stays in place during the read; its actions wait for the current revision.
+    expect([...container.querySelectorAll<HTMLButtonElement>('[data-hunk-actions] button')].every((button) => button.disabled)).toBe(true);
     const line = [...container.querySelector('diffs-container')?.shadowRoot?.querySelectorAll('[data-content] [data-line]') ?? []]
       .find((row) => row.textContent?.includes('changed25'));
     if (!line) throw new Error('Missing the second hunk');
