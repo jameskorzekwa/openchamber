@@ -30,7 +30,6 @@ import {
   selectFolderRootNodes,
 } from '../sessions/sessionNodeItemUtils';
 import { useSessionFoldersStore } from '@/stores/useSessionFoldersStore';
-import { isSessionGroupCollapsed } from '../sessionSidebarRowModel';
 
 type FolderScope = { scopeKey: string; directory: string | null };
 import { useOpenTrackerItem } from '@/components/sourceBoard/openTrackerItem';
@@ -50,6 +49,7 @@ import {
   groupHasPinnedMembershipChange,
   groupHasSessionOrderChange,
   groupHasExpansionMembershipChange,
+  isSessionGroupCollapsed,
 } from './sessionGroupMembership';
 
 type DeleteFolderConfirm = {
