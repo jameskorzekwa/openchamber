@@ -498,7 +498,7 @@ export function applyDirectoryEvent(
         draft.message[info.sessionID] = next
       } else {
         const next = [...messages]
-        insertMessageInEventOrder(next, info)
+        if (insertMessageInEventOrder(next, info, { outsideWindow: "drop" }) < 0) return false
         if (next.at(-1) === info) carryMessageFold(messages, next, info)
         draft.message[info.sessionID] = next
       }
