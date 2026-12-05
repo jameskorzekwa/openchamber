@@ -30,7 +30,34 @@ export const findSettledCompactionTwin = (
   })
 }
 
-export const insertMessageInEventOrder = <T extends Message>(messages: T[], message: T): number => {
+/**
+ * True when `message` is older than every loaded message, by both id and
+ * creation time: it belongs to history before the loaded window.
+ */
+export const isBeforeLoadedWindow = (messages: readonly Message[], message: Message): boolean => {
+  if (messages.length === 0) return false
+  for (const loaded of messages) {
+    if (message.id >= loaded.id || message.time.created >= loaded.time.created) return false
+  }
+  return true
+}
+
+/**
+ * Inserts a message that arrived by event. Messages normally append in arrival
+ * order. A message older than the whole loaded window is not appended after
+ * newer turns: with `outsideWindow: "drop"` it is left out (returns -1), so
+ * the history reader supplies it in its place; otherwise it goes first.
+ */
+export const insertMessageInEventOrder = <T extends Message>(
+  messages: T[],
+  message: T,
+  options: { outsideWindow?: "drop" | "first" } = {},
+): number => {
+  if (options.outsideWindow && isBeforeLoadedWindow(messages, message)) {
+    if (options.outsideWindow === "drop") return -1
+    messages.unshift(message)
+    return 0
+  }
   let prompt = -1
   if (message.role === "synthetic" && !message.pending) {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -57,7 +84,7 @@ export const replaceMessageInEventOrder = <T extends Message>(messages: T[], ind
   const answer = findAnswer(messages, index)
   messages.splice(index, 1)
   if (answer >= 0) messages.splice(answer - 1, 0, holdAboveAnswer(message))
-  else if (existing.time.created !== message.time.created) insertMessageInEventOrder(messages, message)
+  else if (existing.time.created !== message.time.created) insertMessageInEventOrder(messages, message, { outsideWindow: "first" })
   else if (isPendingInboxMessage(existing) && !isPendingInboxMessage(message)) insertMessageAboveWaiting(messages, message)
   else messages.splice(index, 0, message)
 }
