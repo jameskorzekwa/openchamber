@@ -50,7 +50,8 @@ const packagedFixture = (t) => {
   const web = 'node_modules/@openchamber/web';
   const packed = [
     'dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs',
-    'preload.mjs', 'browser-panel-preload.cjs', 'package.json',
+    'dist-bundle/service.mjs', 'dist-bundle/agent.mjs', 'dist-bundle/server-build.json',
+    'preload.cjs', 'browser-panel-preload.cjs', 'package.json',
     `${web}/package.json`, `${web}/build/server/index.js`, `${web}/build/server/index.js.map`,
     `${web}/build/bin/cli.js`,
   ];
@@ -58,6 +59,7 @@ const packagedFixture = (t) => {
     ...['credential-helper', 'ssh-wrapper', 'repository-credential-helper']
       .flatMap((name) => [`${web}/build/server/lib/git/${name}.js`, `${web}/build/server/lib/git/${name}-runtime.js`]),
     `${web}/build/server/built-in-extensions/registry.json`,
+    'node_modules/piper-phonemize-node/espeak-ng-data/phontab',
   ];
   const header = { files: {} };
   for (const file of [...packed, ...unpacked]) {
@@ -84,6 +86,9 @@ const packagedFixture = (t) => {
   const ripgrep = path.join(resourcesPath, 'ripgrep', process.platform === 'win32' ? 'rg.exe' : 'rg');
   fs.mkdirSync(path.dirname(ripgrep), { recursive: true });
   fs.writeFileSync(ripgrep, '');
+  const notifier = path.join(contents, 'Helpers', 'OpenChamber Notifications.app', 'Contents', 'MacOS', 'OpenChamber Notifications');
+  fs.mkdirSync(path.dirname(notifier), { recursive: true });
+  fs.writeFileSync(notifier, '');
   const executablePath = path.join(contents, 'MacOS', appInfo.productFilename);
   fs.mkdirSync(path.dirname(executablePath), { recursive: true });
   const executable = Buffer.alloc(56);
