@@ -36,7 +36,7 @@ Bootstrap disposal, stream reconnect and the watchdog share recovery state for t
 
 ### Why transcript order follows server sequence
 
-OpenCode pages are ordered by insertion sequence, while message timestamps can contain clock skew and sortable ID prefixes can roll over. The loader reverses descending pages into transcript order, merges overlapping windows by identity, and decides which held records survive a replacing window from the read itself, never from their clocks. Live messages append in event order; a delivery moves a pending record to its admission position, and same-millisecond synthetic context is inserted before an already optimistic prompt.
+OpenCode pages are ordered by insertion sequence, while message timestamps can contain clock skew and sortable ID prefixes can roll over. The loader reverses descending pages into transcript order, merges overlapping windows by identity, and decides which held records survive a replacing window from the read itself, never from their clocks. Live messages append in event order; a delivery moves a pending record to its admission position, and same-millisecond synthetic context is inserted before an already optimistic prompt. A live message unknown to the transcript that is older than every loaded record, by both its id and its clock, belongs to history before the loaded window: it is left out rather than appended after newer turns, and the history read supplies it in place. A loaded message whose update moves it before the whole window goes first.
 
 ### Why inbox replay follows the held record's state
 
