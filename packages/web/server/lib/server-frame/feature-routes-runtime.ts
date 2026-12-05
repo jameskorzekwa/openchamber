@@ -50,7 +50,7 @@ import { registerModelVisibility } from '../settings/model-visibility.js';
 import { registerProviderAccountSwitch } from '../settings/provider-account-switch.js';
 import { registerProviderIcons } from '../appearance/provider-icon-routes.js';
 import { registerThemeRoutes, type ThemeRoutesRuntime } from '../appearance/theme-routes.js';
-import { identifyHubCaller, identifyHubStanding } from '../nodes/wiring.js';
+import { identifyHubCaller } from '../nodes/wiring.js';
 import { registerProjectIconRoutes } from '../appearance/project-icon-routes.js';
 import { registerAppearanceRoutes } from '../appearance/routes.js';
 import { registerScheduledTaskRoutes } from '../scheduled-tasks/routes.js';
@@ -110,114 +110,23 @@ import { managedSshCommand } from '../git/managed-transport.js';
 import { createNetworkOperations, createTrustedDirectoriesConfig } from '../git/network-operations.js';
 import { createManagedSshCredentialStore } from '../git/ssh-credential-storage.js';
 import { createManagedSshInventory } from '../git/credentials.js';
-import { configureWorktreeObjectTransfer } from '../git/worktree-population-recovery.js';
 import { createSshPassphraseStore } from '../git/ssh-passphrases.js';
 import { openCodeCredentialSource } from '../opencode/auth.js';
 import { createContributorProvenanceStore } from '../git/contributor-provenance-storage.js';
 import { createGitNetworkOperationStore } from '../git/network-operation-storage.js';
-import { authorityOf, createWithPlannedRemote, hydrateFollowingPlannedRemotes } from '../git/planned-remotes.js';
+import { createWithPlannedRemote, hydrateFollowingPlannedRemotes } from '../git/planned-remotes.js';
 import { readEffectiveGitTransportRevision } from '../git/transport-config.js';
 import { completeWorktreeCheckoutHydration, configureRepositoryTransport, deleteBranch as deleteBranchService, isGitRepository as isGitRepositoryService, removeWorktree as removeWorktreeService, resolvePrimaryWorktreeRoot, resolveWorktreeTopLevel } from '../git/service.js';
 import { createPrivateRepositoryIdentityResolver, resolveRepositoryId } from '../source-control/repository-identity.js';
 import { createSourceControlAuditStore } from '../source-control/audit-storage.js';
 import type { Application } from '../shared/http-contracts.js';
 import type { WalkthroughRouteService, PullRequestOptions } from '../walkthrough/routes.js';
-import type { createTrackerRegistry } from '../trackers/registry.js';
-import type { createTrackerSessionStatus } from '../trackers/session-status.js';
-import type { createNotificationEmitterRuntime } from '../notifications/emitter-runtime.js';
-import type { SseWriter } from '../notifications/contracts.js';
-import type { GlobalMessageStreamHub } from '../event-stream/global-hub.js';
-import type { createSettingsRuntime } from '../settings/settings-runtime.js';
 import type { SettingsFileChange } from '../settings/settings-file-state.js';
-import type { createSettingsHelpers } from '../settings/settings-helpers.js';
-import type { createProjectDirectoryRuntime } from '../projects/project-directory-runtime.js';
-import type { createOpenCodeNetworkRuntime } from '../opencode/network-runtime.js';
-import type { createExtensionNotificationChannels } from '../notifications/extension-channels.js';
-import type { createWorktreeBootstrapStore } from '../git/worktree-bootstrap-storage.js';
 import type { HydrationRequirement, ProviderAccount, TransportAuthority } from '../git/network-plan-contracts.js';
 import { isString } from '../shared/object-guards.js';
-import type { createMergeFollowRuntime } from '../github/merge-follow.js';
+import type { FeatureRuntimeDependencies, ChangeRequestWorktreeInput, RouteDependencies } from './feature-route-contracts.js';
 
-type PluginRouteOptions = Parameters<typeof registerPluginRoutes>[1];
-type FeatureRuntimeDependencies = Required<Pick<PluginRouteOptions, 'pluginSwitchStore' | 'isPluginSwitchAvailable' | 'refreshPluginSwitches'>> & {
-  clientReloadDelayMs: number;
-  trackers: ReturnType<typeof createTrackerRegistry>;
-  trackerSessionStatus: Pick<ReturnType<typeof createTrackerSessionStatus>, 'forget'> | null;
-};
 
-type FsOptions = Parameters<typeof registerFsRoutes>[1];
-type IconOptions = Parameters<typeof registerProjectIconRoutes>[1];
-type SessionOptions = Parameters<typeof registerOpenChamberSessionRoutes>[1];
-type GuestOptions = Parameters<typeof registerGuestRoutes>[1];
-type SettingsRuntime = ReturnType<typeof createSettingsRuntime>;
-interface ChangeRequestWorktreeInput<Source> {
-  mode: 'existing';
-  branchName: string;
-  worktreeName: string;
-  changeRequestSource: Source;
-  startCommand?: string;
-  createCommand?: string;
-}
-type ScheduledTaskOptions = Parameters<typeof registerScheduledTaskRoutes>[1];
-type EventClient = ReturnType<ScheduledTaskOptions['getOpenChamberEventClients']> extends Set<infer Client> ? Client & SseWriter & { openchamberConnectionId?: string } : never;
-type RouteDependencies =
-  & Pick<FsOptions, 'os' | 'path' | 'fsPromises' | 'spawn' | 'normalizeDirectoryPath' | 'buildAugmentedPath' | 'resolveGitBinaryForSpawn' | 'openchamberUserConfigRoot' | 'openCodeSharesFilesystem'>
-  & Required<Pick<FsOptions, 'managedChatsRoot'>>
-  & Pick<IconOptions, 'createFsSearchRuntime' | 'openchamberDataDir'>
-  & Required<Pick<SessionOptions, 'validateDirectoryPath' | 'waitForOpenCodeReady' | 'emitSessionCreatedEvent'>>
-  & Required<Pick<GuestOptions, 'onGuestDeactivated' | 'surfaceViewerHeaders' | 'openchamberVersion'>>
-  & Pick<ReturnType<typeof createProjectDirectoryRuntime>, 'resolveProjectDirectory' | 'resolveOptionalProjectDirectory'>
-  & Pick<Parameters<typeof registerSettingsUtilityRoutes>[1], 'refreshOpenCodeAfterConfigChange'>
-  & Pick<Parameters<typeof registerOpenCodeRoutes>[1], 'crypto' | 'getOpenCodeResolutionSnapshot' | 'getOpenCodeUpgradeCapability' | 'upgradeOpenCodeCli' | 'getOpenCodeCompatibility' | 'installOpenCodeV2'>
-  & Pick<ScheduledTaskOptions, 'projectConfigRuntime' | 'scheduledTasksRuntime' | 'sanitizeProjects' | 'readWaitingPages' | 'openchamberBuildRevision'>
-  & Required<Pick<ScheduledTaskOptions, 'scheduledTaskService'>>
-  & Pick<Parameters<typeof registerSkillRoutes>[1], 'sanitizeSkillCatalogs' | 'isUnsafeSkillRelativePath' | 'getOpenCodePort' | 'getManagedOpenCodeProcessEnv'>
-  & {
-    themeRuntime: ThemeRoutesRuntime; magicPromptRuntime?: Parameters<typeof registerMagicPromptRoutes>[1]['runtime'];
-    settingsRuntime: Pick<SettingsRuntime, 'readSettingsFromDisk' | 'readSettingsFromDiskMigrated' | 'persistSettings' | 'persistResolvedSettings' | 'watchSettingsFiles' | 'reconcileExternalSettings' | 'subscribeSettingsChanges' | 'takeSetAsideSettingsFiles'>;
-    fs: typeof import('node:fs');
-    formatSettingsResponse: ReturnType<typeof createSettingsHelpers>['formatSettingsResponse'];
-    buildOpenCodeUrl: ReturnType<typeof createOpenCodeNetworkRuntime>['buildOpenCodeUrl'];
-    getOpenCodeAuthHeaders: () => Record<string, string>;
-    messageSearchRuntime: Parameters<typeof registerMessageSearchRoutes>[1]['messageSearchRuntime'];
-    sessionWarmingRuntime: Parameters<typeof registerSessionWarmingRoutes>[1]['sessionWarmingRuntime'];
-    sessionTodosRuntime: Parameters<typeof registerSessionTodosRoutes>[1]['sessionTodosRuntime'];
-    usageHistoryRuntime: Parameters<typeof registerUsageHistoryRoutes>[1]['usageHistoryRuntime'];
-    onExtensionSessionEventsChanged?: () => void | Promise<void>;
-    onExtensionWaitsChanged?: () => void | Promise<void>;
-    extensionNotificationChannels?: ReturnType<typeof createExtensionNotificationChannels> | null; guestNotifier?: GuestOptions['guestNotifier'];
-    getOpenCodePluginDelivery?: NonNullable<NonNullable<GuestOptions['opencodePlugins']>['delivery']>; getOpenCodePluginSecretSupport?: () => boolean | null; refreshManagedConfig?: NonNullable<GuestOptions['opencodePlugins']>['refreshManagedConfig'];
-    builtInExtensionsDir?: string | undefined;
-    customThemesDir?: string | null;
-    getOwnPorts: Parameters<typeof registerMachineActivityRoutes>[1]['getOwnPorts'];
-    getActivePort?: () => number | null;
-    getActiveHost?: () => string | null;
-    devServerScanner: Parameters<typeof registerMachineActivityRoutes>[1]['scanner'];
-    environmentStore: Parameters<typeof registerEnvironmentRoutes>[1]['store']; isManagedOpenCode: () => boolean;
-    environmentRuntime: NonNullable<FsOptions['environmentRuntime']>;
-    listConfiguredProjects: Parameters<typeof registerEnvironmentRoutes>[1]['listProjects'];
-    projectContextRuntime: Parameters<typeof registerProjectContextRoutes>[1]['projectContextRuntime'];
-    agentMemoryRuntime: Parameters<typeof registerAgentMemoryRoutes>[1]['agentMemoryRuntime'];
-    isAgentMemoryEnabled: NonNullable<Parameters<typeof registerAgentMemoryRoutes>[1]['isAgentMemoryEnabled']>;
-    sessionKnowledgeRuntime: Parameters<typeof registerSessionKnowledgeRoutes>[1]['sessionKnowledgeRuntime'];
-    openChamberSessionService: NonNullable<SessionOptions['sessionService']>;
-    openChamberControlService: Parameters<typeof registerOpenChamberControlRoutes>[1]['controlService'] & Pick<NonNullable<GuestOptions['workflowReads']>, 'resolveSessionDirectory'>;
-    sessionFoldersStore?: SessionFoldersStore; sessionDraftsStore?: ReturnType<typeof createSessionDraftsStore>;
-    getOpenChamberEventClients: () => Set<EventClient>;
-    writeSseEvent: ReturnType<typeof createNotificationEmitterRuntime>['writeSseEvent'];
-    worktreeBootstrapStore: ReturnType<typeof createWorktreeBootstrapStore>;
-    scheduledWorktreeBridge: Parameters<typeof fillScheduledWorktreeBridge>[0];
-    messageQueueRuntime: Parameters<typeof registerMessageQueueRoutes>[1];
-    autoReviewRuntime: Parameters<typeof registerAutoReviewRoutes>[1];
-    prWatchRuntime?: Parameters<typeof registerPrWatchRoutes>[1] | null;
-    extensionWaitsRuntime?: Parameters<typeof registerExtensionWaitsRoutes>[1] | null;
-    laterPagesRuntime?: Parameters<typeof registerOpenChamberControlRoutes>[1]['laterPages'];
-    mergeFollowRuntime?: ReturnType<typeof createMergeFollowRuntime> | null;
-    routingRuntime: Parameters<typeof registerRoutingRoutes>[1];
-    globalEventHub: GlobalMessageStreamHub | null;
-    workflowRuntime?: Parameters<typeof registerWorkflowRoutes>[1] | null;
-    guestWorkflowScope?: Pick<NonNullable<GuestOptions['workflowReads']>, 'resolveProjectId' | 'isEnabled'>;
-  };
 export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependencies) => {
   const {
     clientReloadDelayMs,
@@ -342,7 +251,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       extensionNotificationChannels = null, guestNotifier = null, guestWorkflowScope,
       surfaceViewerHeaders,
       getOpenCodePluginDelivery = () => 'file', getOpenCodePluginSecretSupport, refreshManagedConfig,
-      openCodeSharesFilesystem, isManagedOpenCode,
+      openCodeSharesFilesystem,
       openchamberUserConfigRoot,
       managedChatsRoot,
       normalizeDirectoryPath,
@@ -381,7 +290,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       openChamberControlService,
       waitForOpenCodeReady,
       getOpenChamberEventClients,
-      writeSseEvent, readWaitingPages,
+      writeSseEvent,
       emitSessionCreatedEvent,
       worktreeBootstrapStore,
       messageQueueRuntime,
@@ -455,7 +364,6 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       getOpenChamberEventClients,
       writeSseEvent,
       openchamberBuildRevision,
-      readWaitingPages,
     });
 
     registerOpenChamberSessionRoutes(app, {
@@ -471,7 +379,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       sessionService: openChamberSessionService,
     });
 
-    registerOpenChamberControlRoutes(app, { controlService: openChamberControlService, laterPages: laterPagesRuntime, hubCallerOf: identifyHubCaller, hubStandingOf: identifyHubStanding });
+    registerOpenChamberControlRoutes(app, { controlService: openChamberControlService, laterPages: laterPagesRuntime, hubCallerOf: identifyHubCaller });
     if (workflowRuntime) registerWorkflowRoutes(app, workflowRuntime);
 
     registerMarkdownImageGrantRoutes(app, {
@@ -799,12 +707,13 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
         disposeInstance: createWorktreeInstanceDisposer({ buildOpenCodeUrl, getOpenCodeAuthHeaders }),
       }),
       spawnImpl: spawnOutsideProjects(gitBinary),
-      fsImpl: fsPromises, pathImpl: path, gitBinary,
-      validateGitIdentity, resolveGitIdentity, trustedDirectoriesConfig: createTrustedDirectoriesConfig({ gitBinary }),
+      fsImpl: fsPromises,
+      pathImpl: path,
+      gitBinary,
+      validateGitIdentity,
+      resolveGitIdentity,
+      trustedDirectoriesConfig: createTrustedDirectoriesConfig({ gitBinary }),
     });
-    const { get: readBinding } = walkthroughBindingService;
-    const { transferCheckoutObjects } = networkOperations;
-    configureWorktreeObjectTransfer(async (input) => transferCheckoutObjects({ ...input, repositoryAuthority: authorityOf(await readBinding(input.directory)) }));
     await registerBuiltInGuests({ persistPath: extensionsPersistPath(openchamberDataDir), root: routeDependencies.builtInExtensionsDir });
     const announceChange = (type: string, properties: SettingsFileChange | Record<string, never> = {}) => {
       broadcastToEventClients({ type, properties });
@@ -978,7 +887,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       environmentRuntime,
       projectRealpath: (target) => fsPromises.realpath(target),
     });
-    registerEnvironmentRoutes(app, { store: environmentStore, runtime: environmentRuntime, listProjects: listConfiguredProjects, readClaudeConfigDir: () => environmentRuntime.forClaudeQuota().CLAUDE_CONFIG_DIR, isManagedOpenCode, openCodeSharesFilesystem, onClaudeConfigChanged: () => announceChange('openchamber:quota-credentials-changed') });
+    registerEnvironmentRoutes(app, { store: environmentStore, runtime: environmentRuntime, listProjects: listConfiguredProjects, readClaudeConfigDir: () => environmentRuntime.forClaudeQuota().CLAUDE_CONFIG_DIR, onClaudeConfigChanged: () => announceChange('openchamber:quota-credentials-changed') });
   };
 
   return {
