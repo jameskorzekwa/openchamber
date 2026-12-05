@@ -21,6 +21,7 @@ import { SIDEBAR_SESSION_BATCH_DEFAULT } from '@/lib/sidebarSections';
 import { splitTimelineDays, type TimelineActivity, type TimelineDay } from './timelineDates';
 import { gatherRunMembers } from './sessionSidebarZoneRuns';
 import { collectGroupActivityNodes, collectWorkEntryActivityNodes } from './sessions/collapsedActivityState';
+import { isSessionGroupCollapsed } from './projects/sessionGroupMembership';
 import { collapseRunEntries, isRunEntry, type RunEntry, type SidebarEntry } from './sessionRunEntries';
 
 export type SessionSidebarActivityItem = {
@@ -174,12 +175,6 @@ export type SessionSidebarRowModelArgs = {
 export const sessionExpansionKey = (renderContext: SessionSidebarRenderContext, archived: boolean, sessionId: string): string => (
   `${renderContext}:${archived ? 'archived' : 'active'}:${sessionId}`
 );
-
-export const isSessionGroupCollapsed = (
-  collapsedGroups: ReadonlySet<string>,
-  groupKey: string,
-  group: Pick<SessionGroup, 'startsCollapsed'>,
-): boolean => (group.startsCollapsed === true) !== collapsedGroups.has(groupKey);
 
 export const runExpansionKey = (renderContext: SessionSidebarRenderContext, runKey: string): string => (
   `${renderContext}:active:run:${runKey}`

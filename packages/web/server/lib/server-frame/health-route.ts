@@ -78,7 +78,6 @@ export const registerHealthRoute = ({ app, getHealthSnapshot, resolveServerId, o
     };
     const snapshot = getHealthSnapshot();
     if (isLocalPeer(req)) {
-      // The restart supervisor matches this process identity over loopback.
       return res.json({ ...liveness, pid: process.pid, startedAt: serverStartedAt, ...snapshot });
     }
     return res.json({ ...liveness, ...publicHealthSchema.parse(snapshot) });

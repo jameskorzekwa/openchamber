@@ -75,6 +75,8 @@ The repository credential helper is compared with `originalUrl` without its quer
 - `update-attestation-routes.ts`: local update attestation and authenticated
   supervisor termination endpoints, registered in their original order by
   `core-routes.ts`.
+- `feature-route-contracts.ts`: dependency contracts for feature composition;
+  these are type-only imports and do not change runtime loading.
 - `server-utils-runtime.ts`: OpenCode proxy wiring, readiness, path and snapshot helpers.
 - `static-routes-runtime.ts`: static assets, SPA fallback and manifest route wiring.
 - `packages/web/server/lib/server-frame/feature-routes-runtime.ts`: feature route composition runtime for dynamic import-backed config/skill/provider route registration. Source-control provider registration is delegated to `lib/source-control/routes.js`. One exact persisted-credential resolver, including optional revision pinning, is shared by transport binding, clone planning, contributor transfer, execution, and safe HTTPS binding-read presentation. The managed SSH inventory supplies the matching verified-fingerprint projection without exposing its key record or path. Server composition supplies one durable worktree-bootstrap store to both Git and OpenChamber-session routes; the runtime exposes a lazy bound-checkout hydration adapter so session-created worktrees use the same local inspection and exact parent authority rules as Git-route worktrees.
