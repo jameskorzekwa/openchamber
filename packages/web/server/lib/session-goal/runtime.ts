@@ -14,6 +14,8 @@ import type { JsonObject, JsonValue } from '../shared/json-values.js';
 import type { SessionActivityOptions } from '../opencode/session-activity.js';
 import type { GeneratedTextResult } from '../small-model/index.js';
 import type { SessionMetadata } from '../openchamber-sessions/session-metadata-store.js';
+import { recoveryStatus } from '../claude-recovery/status.js';
+import { recoveryDefersGoalError } from '../claude-recovery/goal-hold.js';
 
 type GoalStatus = typeof GOAL_STATUSES[number];
 type SettledGoalStatus = 'blocked' | 'budgetLimited' | 'complete';
@@ -56,6 +58,7 @@ interface GoalSettlement extends GoalSession, Partial<Pick<SessionGoal, 'tokensU
 }
 
 interface GoalRuntimeOptions extends Pick<SessionActivityOptions, 'buildOpenCodeUrl' | 'getOpenCodeAuthHeaders'>, GoalAuditOptions {
+  getRecoveryStatus?: typeof recoveryStatus;
   emitGoalNotification?: (notification: GoalSession & { status: SettledGoalStatus }) => void;
   isEnabled?: () => boolean;
   idleQuietMs?: number;
@@ -338,6 +341,7 @@ export const createSessionGoalRuntime = ({
   getAuditTimeoutMs = readAuditTimeoutMs,
   persistSessionGoal = null,
   readSessionMetadata = null,
+  getRecoveryStatus = recoveryStatus,
 }: GoalRuntimeOptions): SessionGoalRuntime => {
   const runAudit = createGoalAudit({ classifierEndpoint, getAuditTimeoutMs, getChecker, getSmallModelService, jev });
   const timers = new Map<string, TimerEntry>();
@@ -486,6 +490,11 @@ export const createSessionGoalRuntime = ({
     readAttempts.set(sessionId, attempt);
     interruptions.startTick(sessionId, attempt);
     const isCurrent = () => !stopped && readAttempts.get(sessionId) === attempt;
+    const recoveryAtStart = getRecoveryStatus(sessionId);
+    if (recoveryAtStart && recoveryAtStart.status !== 'continued') {
+      armTimer(sessionId, directory, recheckMs);
+      return;
+    }
     const session = await openCodeFetch(`/api/session/${encodeURIComponent(sessionId)}`, { directory })
       .catch((cause: unknown) => {
         console.warn(`[session-goal] session fetch failed: ${errorDetail(cause)}`);
@@ -518,6 +527,11 @@ export const createSessionGoalRuntime = ({
       return;
     }
     attempt.goalId = goal.id;
+    const recoveryNow = getRecoveryStatus(sessionId);
+    if (recoveryNow && recoveryNow.status !== 'continued') {
+      armTimer(sessionId, directory, recheckMs);
+      return;
+    }
 
     const retryActivity = async () => {
       if (!isCurrent()) return;
@@ -700,6 +714,19 @@ export const createSessionGoalRuntime = ({
     const error = lastAssistantInfo.error;
     const errorName = getErrorName(error);
     const hasError = error !== null && error !== undefined;
+    if (hasError) {
+      const held = await recoveryDefersGoalError(getRecoveryStatus(sessionId), async () => {
+        const page = await openCodeFetch(`/api/session/${encodeURIComponent(sessionId)}/message`, {
+          directory, query: { limit: '1' },
+        }).catch(() => null);
+        const latest = jsonFields(page)?.data;
+        return isJsonArray(latest) ? String(jsonFields(latest[0])?.id ?? '') : null;
+      });
+      if (held) {
+        armTimer(sessionId, directory, recheckMs);
+        return;
+      }
+    }
     const abortedTail = errorName === 'aborted' || errorName === 'MessageAbortedError';
     const lengthTail = isLengthTruncated(lastAssistantInfo, { errorName });
     if (abortedTail && goal.statusReason !== 'resumed') {
