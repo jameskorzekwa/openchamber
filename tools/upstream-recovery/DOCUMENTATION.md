@@ -2,18 +2,38 @@
 
 ## Ownership
 
-This module reconciles the newest stable upstream release with `j2k/current`.
-It creates one neutral recovery branch per upstream/source identity, starts an
-OpenCode worker on bee2, and monitors its PR checks. A systemd user timer on
-bee2 runs `reconcile.mjs tick` directly once a day at 08:00 UTC, and each
-admitted worker gets a one-shot deadline timer for its session. GitHub
-Actions checks the public heartbeat daily at 10:00 UTC, independently of bee2.
+This module keeps `j2k/current` on the newest stable upstream release without
+the owner. It creates one neutral recovery branch per upstream/source
+identity, starts an OpenCode worker on bee2 that rebases the fork's patch
+series and resolves conflicts, watches the PR checks, and when the required
+check is green on a head that contains the upstream release it promotes that
+head to `j2k/current` itself. The push starts J2K Validate, whose success
+starts J2K Release. A recovery or release that stays stuck is handed to an
+escalation agent session with authority to finish it.
+
+A systemd user timer on bee2 runs `reconcile.mjs tick` directly every hour,
+and each admitted session gets a one-shot deadline timer. GitHub Actions
+checks the public heartbeat every 3 hours, independently of bee2. These are
+not OpenChamber scheduled tasks and do not appear in that list: see
+`systemctl --user list-timers` on bee2 and `.github/workflows/`.
 
 `state.json` under the configured encrypted state directory owns worker IDs,
-attempts and phases. GitHub refs and exact-head PR checks own integration and
-validation facts. The worker session owns conflict resolution. The owner
-authorizes integration. Release workflows publish only validated maintained
-HEAD, after integration.
+attempts, phases and escalations. GitHub refs and exact-head PR checks own
+integration and validation facts. The worker session owns conflict
+resolution. The reconciler owns integration. Release workflows publish only
+validated maintained HEAD, after integration.
+
+### Why there is no approval step
+
+Until 2026-12-10 a green recovery stopped at `awaiting-owner-approval`. The
+only request was a GitHub issue, there was no way to answer it, and the
+worker sessions ran in a directory outside every OpenChamber project, told
+to stop instead of asking. Upstream v2.8.1, v2.8.2, v2.9.0 and v2.9.1 each
+produced a green recovery PR that nobody integrated, and the deployed fork
+stayed on v2.8.0 for two weeks. The owner's decision: nothing in this
+pipeline waits for him. The required CI check is the gate. A session that
+meets a decision only the owner can make asks him with the question tool in
+OpenChamber, where its session is listed with the `openchamber` project.
 
 ## Invariants
 
@@ -27,10 +47,14 @@ HEAD, after integration.
   The newest stable tag must be an ancestor of upstream `main`. Fork-only
   tags, prereleases and tags on unmerged branches cannot nominate a release.
   The worker receives exact upstream and previous-base commit IDs.
-- Every integration requires explicit owner approval for the work. Own
-  completion commits do not require another confirmation. Before merging,
-  check for unrelated changes and passing checks, and pin the merge to the
-  checked head. There is no stored blanket approval flag.
+- Integration is automatic and has one gate: the required check
+  `Typecheck, lint, test, build, and smoke` succeeded on the current PR head,
+  no other check failed, and exact-head verification passed (below). The
+  reconciler then pushes that head to `j2k/current` with
+  `--force-with-lease=refs/heads/j2k/current:<source commit>`, so a maintained
+  branch that moved since the rebase is never overwritten; the next tick sees
+  the new source identity and recovers again. The `integrating` phase is
+  persisted before the push. A failed push is repeated by the next tick.
 - The publication workflow cannot move `j2k/current` to a candidate. Both
   manual and automatic release paths require `j2k/current` and verify its SHA.
 - A kernel `flock` serializes ticks, launches and deadline enforcement. Atomic state
@@ -49,7 +73,7 @@ HEAD, after integration.
   stopped worker.
 - At the deadline the timer runs `reconcile.mjs deadline` for that session
   only, with no reconciliation tick and no model call. If the exact session is
-  still active, the job becomes an owner-visible blocker and the session
+  still active, the job becomes `blocked` (and is escalated) and the session
   receives OpenCode's `interrupt?resume=false`. The timer is released only
   after the session is inactive; otherwise the unit fails and systemd retries
   it every 5 minutes, at most 4 starts in 2 hours. Its `Persistent=true` stamp
@@ -61,44 +85,62 @@ HEAD, after integration.
   closed or merged PR handling. Worktrees remain.
 - Scheduling makes no model call. A tick admits a worker (the only model
   use, default `claude-agent`/`opus`) only for an unintegrated identity that
-  is due an attempt. Integrated, validating, approval-pending and blocked
-  states cost no model call.
+  is due an attempt, and an escalation session for a stuck subject.
+  Integrated, validating and waiting states cost no model call.
 - A stopped worker without a PR gets at most 3 attempts, at most one per
-  tick, so they span 3 daily ticks. Failed CI enters the same bounded repair
-  path. Missing CI expires after 2 hours, observed at the next tick. Successful required CI for the
-  final head reaches `awaiting-owner-approval`; session idleness cannot do so.
-  Before that transition, Git fetches the exact recovery branch and maintained
+  tick, and a repair attempt starts no sooner than its predecessor's 2-hour
+  deadline, so the attempts span at least 4 hours. Failed CI enters the same
+  bounded repair path. Missing CI expires after 2 hours. Session idleness
+  never integrates anything: only the green required check does.
+  Before promotion, Git fetches the exact recovery branch and maintained
   branch again, verifies both recorded SHAs, and verifies that the pinned
-  upstream commit is an ancestor of the checked PR head. A mismatch becomes
-  an owner blocker even when CI is green.
-- Changed upstream/source identities retain prior work and mark it superseded
-  only after its session is inactive. Review-pending worktrees remain.
-  If an older source identity returns, its retained job becomes an explicit
-  owner blocker. It cannot remain silently superseded or reuse old approval.
+  upstream commit is an ancestor of the checked PR head. A green head that
+  fails this is repaired by a worker attempt, never promoted.
+- A job that exhausts its attempts, loses its PR, or overruns its budget is
+  `blocked`. Nothing waits for the owner: each tick that sees a blocked job,
+  or a failed or missing release for the integrated head, escalates it to one
+  agent session (`Upstream recovery escalation <tag>` or `Upstream release
+  escalation <tag>`) with authority to finish the work, including fixing this
+  tool or the workflows. Its IDs are persisted before admission and it gets
+  the same 2-hour deadline timer. A subject still stuck 24 hours later is
+  escalated again, at most 3 times. A blocked job is still integrated by any
+  later tick that finds its PR head green and verified.
+- Changed upstream/source identities mark prior work superseded only after
+  its session is inactive. A superseded or integrated job is then retired:
+  its open PR is closed with a note (the branch is kept) and its worktree is
+  removed when clean; a dirty worktree stays. Once the newest release is
+  integrated and its release is not failing, the conflict issues J2K Sync
+  Upstream filed (`Upstream recovery: j2k/v*`) are closed.
+  If an older source identity returns, its retained job becomes `blocked` and
+  is escalated. It cannot remain silently superseded.
 - Failed reads retain prior state. A corrupt state file stops reconciliation.
-  A missing or malformed heartbeat, or one older than 25 hours, fails the
+  A missing or malformed heartbeat, or one older than 3 hours, fails the
   GitHub watchdog and opens or updates one attention issue.
-- The watchdog also surfaces owner blockers, approval requests, and missing
-  or failed release runs. Once upstream is integrated, the tick checks
+- The watchdog also surfaces blocked jobs and missing or failed release
+  runs: the last line of defence when escalation has not cleared them. Once upstream is integrated, the tick checks
   `release.yml` and `validate.yml` runs for the exact maintained SHA. While
   that SHA's `j2k/current` push validation is queued or running (up to 6
   hours; its jobs time out after 60 minutes), the heartbeat records
   `release.phase: "validating"` and "Not released", with no error, and the
   tick exits 0. After that validation succeeds, J2K Release normally starts
   within seconds, so `release-dispatch-pending` lasts at most 30 minutes.
-  An unfinished, failed or cancelled release run, a failed or cancelled
-  validation, no matching run, or an expired window remains an error. Runs
+  A queued or running release run is `releasing`, also with no error, for up
+  to 3 hours (a release takes about 45 minutes, so an hourly tick often lands
+  inside one). A failed or cancelled release run, a failed or cancelled
+  validation, no matching run, or an expired window is an error, and the
+  release is escalated. Runs
   for other SHAs, pull-request validations and other branches are ignored. A failed heartbeat write fails the tick; GitHub
   subsequently observes the stale heartbeat.
 - Credentials come from bee2 Secret Service inside the HTTP consumer.
   Git operations use the existing GitHub CLI authentication. No secret is
   copied into argv, environment variables, files, or output by these tools.
 
-Worker scope relies on task instructions and owner review. Workers retain
+Worker scope relies on task instructions and the CI gate. Workers retain
 unrestricted tools and credentials available to the existing agent runtime;
 the branch instruction is not a permission sandbox. The release workflow
 separately rejects candidate publication and cannot promote a candidate into
-`j2k/current`.
+`j2k/current`; only the reconciler's leased push (or an escalation session)
+does that.
 
 ## Linux credential mechanism
 
@@ -118,14 +160,14 @@ request, keeps the value in-process and bounds lookup time.
 
 ## Deployment and verification
 
-Source changes do not install or enable the timer. Deployment approval is
-separate from merge approval. Installing enables daily recovery branch/PR
-writes and model usage for actionable recovery; it grants no integration or
-release-dispatch authority.
+Source changes do not install or enable the timer: the unit runs
+`reconcile.mjs` from a checkout on bee2, so a merged change takes effect when
+that checkout is updated and `schedule.mjs install` is rerun. Installing
+enables hourly checks, recovery branch/PR writes, model usage for actionable
+recovery, and automatic integration into `j2k/current`.
 
-After the owner approves deployment, the installing session performs these
-steps. These are maintainer instructions, not a request for the owner to
-carry out a sequence.
+The installing session performs these steps. These are maintainer
+instructions, not a request for the owner to carry out a sequence.
 
 1. Use a persistent, clean, reviewed checkout of the merged `j2k/current` on
    bee2 under the encrypted state root. The unit runs `reconcile.mjs` from
@@ -138,9 +180,15 @@ carry out a sequence.
    ```json
    {
      "stateDirectory": "/srv/opencode-data/jkorzekwa/opencode/state/upstream-recovery",
-     "model": { "providerID": "claude-agent", "id": "opus" }
+     "model": { "providerID": "claude-agent", "id": "opus" },
+     "projectRepository": "/srv/opencode-data/jkorzekwa/opencode/managed/opm-home/openchamber"
    }
    ```
+
+   `projectRepository` is the checkout of the OpenChamber project. Worker
+   worktrees are linked to it and escalation sessions start in it, so their
+   sessions are listed with that project in OpenChamber instead of under an
+   unlisted directory. Without it, worktrees hang off the discovery cache.
 
    `model` defaults to that value. Confirm the installed OpenCode server lists
    it before enabling. Optionally add `"referenceRepository"`, the absolute
@@ -153,7 +201,8 @@ carry out a sequence.
    ```
 
    They exercise real HTTP admission against a synthetic OpenCode contract,
-   daily model-call counts, deadline registration before admission and
+   model-call counts, automatic integration through a real leased push,
+   escalation, deadline registration before admission and
    enforcement without a tick, real `systemd-analyze` unit and calendar
    checks in a private directory, and refusal to replace foreign units. They do not spend provider
    tokens, write GitHub or touch the user manager.
@@ -179,8 +228,8 @@ carry out a sequence.
    units to `/home/jkorzekwa/.config/systemd/user`, reloads the user manager
    and enables the timer. It reports the source commit, changed files and
    timer state. Verify `UnitFileState=enabled`, `ActiveState=active`, and
-   `NextElapseUSecRealtime` at 08:00 UTC.
-   For a first check before 08:00, run the service once with
+   `NextElapseUSecRealtime` at the next full hour.
+   For an immediate check, run the service once with
    `systemctl --user start j2k-upstream-recovery.service`; it holds the same
    lock as the timer. Inspect `journalctl --user -u j2k-upstream-recovery`,
    `state.json` and the heartbeat issue.
@@ -188,9 +237,9 @@ carry out a sequence.
    `NextElapseUSecRealtime` with
    `systemctl --user show j2k-upstream-recovery-deadline-<sessionID>.timer`
    equals the job's `deadlineAt` in `state.json`. Inspect the recorded
-   session and neutral branch PR. Verify that the next daily tick does not launch a second worker,
-   required checks appear, and the monitor reaches `awaiting-owner-approval`
-   without changing maintained refs.
+   session and neutral branch PR. Verify that the next tick does not launch a second worker,
+   required checks appear, and that the tick after they pass moves
+   `j2k/current` to the PR head and reports the job `integrated`.
 7. Dispatch `J2K Recovery Watchdog` once and inspect its issue permissions.
    Historical recovery workflows had issue-permission failures; a failure
    to create an issue must remain a failed Actions run, never a green monitor.
@@ -214,11 +263,9 @@ code and signal and exits nonzero. It does not write shared state or a fresh
 heartbeat outside the kernel lock. The independent watchdog observes the
 stale heartbeat according to the detection bounds below.
 
-For an exhausted retry, inspect the session/PR and resolve the blocker first.
-With owner approval to retry, disable the timer, confirm no worker is active,
-back up `state.json`, set that job's phase to `retry` and attempts to `0`,
-then re-enable. This changes recovery eligibility only. It never authorizes
-integration.
+An exhausted retry is escalated automatically. To restart a job by hand,
+disable the timer, confirm no worker is active, back up `state.json`, set
+that job's phase to `retry` and attempts to `0`, then re-enable.
 
 ## Why a systemd timer runs the reconciler, not an OpenChamber scheduled task
 
@@ -229,29 +276,32 @@ downtime. State transitions, leases and dispatch identity stay in
 deterministic code, so a conversational response cannot mark recovery
 complete, and the model is spent only on the worker that does the repair.
 
-## Why a per-attempt deadline timer and not more frequent ticks
+## Why a per-attempt deadline timer
 
-A daily tick alone let a worker run until the next tick, about 24 hours,
-because the worker prompt's 90 minutes is an instruction, not enforcement.
-More frequent ticks would add routine checks for every idle day. A
-one-shot timer per attempt costs one deterministic check per admitted worker
+The worker prompt's 90 minutes is an instruction, not enforcement. A
+one-shot timer per attempt costs one deterministic check per admitted session
 and acts on that exact session. It is a unit file rather than a transient
 `systemd-run` timer, so it survives a reboot. Registration precedes admission
-so no worker exists without its deadline.
+so no worker or escalation session exists without its deadline.
 
-## Why one attempt per tick and not timed backoff
+## Why hourly ticks
 
-Exponential backoff from 15 minutes suited a 15-minute cadence. With daily
-ticks it only deferred each retry to the tick after next. The daily tick is
-the backoff: a failure seen in a tick is retried in that tick, at most one
-attempt per tick and 3 in total.
+The tick was daily while every integration waited for the owner anyway. With
+automatic integration the tick is the latency: a daily tick would integrate a
+green recovery the next day and release it a day after upstream. An hourly
+tick costs a few seconds and no model call, and brings a new upstream release
+to `j2k/current` within about an hour of its checks passing.
 
-## Why the watchdog allows 25 hours
+## Why one attempt per tick, spaced by the deadline
 
-The tick runs at 08:00 UTC and the watchdog at 10:00 UTC. A heartbeat from
-the previous day's tick is at most about 24 hours old when the next tick
-succeeds; a missed tick is at least 26 hours old at the 10:00 check, so it
-alerts the same day. Any threshold under 24 hours would alarm daily.
+A tick admits at most one attempt and a repair attempt waits for its
+predecessor's 2-hour deadline. Without the spacing, hourly ticks would spend
+all 3 attempts within a short provider outage.
+
+## Why the watchdog allows 3 hours
+
+The tick runs hourly and the watchdog every 3 hours at half past. A heartbeat
+older than 3 hours means at least two consecutive ticks failed or never ran.
 
 ## Why recovery branches have a separate prefix
 
@@ -259,29 +309,20 @@ The old candidate path could validate `j2k/v*` and then force-update the
 maintained branch in publication. Neutral branches plus the maintained-only
 release contract let CI prepare evidence without integrating it.
 
-## Approved integration
+## Automatic integration
 
-The recovery PR is the review record for a rebased patch series. Preserve the
-upstream tag's ancestry when integrating it. A squash merge of the entire PR
-onto the old series would lose that ancestry and strand the next sync.
+The recovery PR is the record of a rebased patch series. Integration
+preserves the upstream tag's ancestry: the reconciler promotes the checked
+neutral-branch commit with an explicit
+`--force-with-lease=refs/heads/j2k/current:<source commit>` ref update, never
+a squash or merge commit, which would lose that ancestry and strand the next
+sync. GitHub then shows the PR as merged. The lease makes the push safe to
+repeat and refuses to overwrite fork work merged after the rebase began; that
+case produces a new source identity and a new recovery.
 
-After the owner explicitly approves this recovery, the interactive integration
-session re-reads `j2k/current`, the recovery PR head, and its final checks.
-If the maintained series moved, incorporate that work and rerun checks before
-integration. Account for every local patch and inspect the final range diff.
-For a linear rebased series, promote the checked neutral-branch commit with
-an explicit `--force-with-lease=refs/heads/j2k/current:<observed-current-SHA>`
-ref update. This is an owner-authorized integration operation, outside both
-the worker and release workflows. It must not be triggered by a label, a
-successful check, the scheduler, or an unattended boolean approval flag.
-
-For an ordinary mergeable recovery that preserves the intended ancestry and
-patch-series contract, use `gh pr merge --match-head-commit <checked-head>`.
-The owner approving the work covers the agent's own completion commits; ask
-again only for unrelated or other-author changes. Report the integrated head,
-release run and any unperformed deployment checks. Once the release completes,
-the integration session closes the corresponding recovery issues and PR as
-appropriate and cleans its completed worktree.
+An escalation session integrates the same way after re-reading both refs.
+Deployment to bee2 is not part of this module: the bee2 updater picks up the
+published fork release.
 
 ## Cold bootstrap of the discovery cache
 
@@ -318,17 +359,17 @@ then rerun the tick.
 
 ## Limitations
 
-The timer attempts a reconciliation once a day at 08:00 UTC. A successful
-tick detects inactive workers, failed checks and pending owner decisions, so
-those surface up to a day after they occur. A worker's own deadline timer
+The timer attempts a reconciliation every hour. A successful tick detects
+inactive workers, passed and failed checks, so those are acted on up to an
+hour after they occur. A worker's own deadline timer
 interrupts it at 2 hours. If enforcement exhausts its retries (for example,
 OpenCode is down), its units remain listed by `status`, and the next tick
 interrupts the still-active worker as a backstop. Catch-up after a reboot
 relies on the stamp systemd writes when a persistent timer starts; no reboot
 was exercised. Enforcement waits up to 12 minutes for the lock; a tick that
 starts while enforcement holds it is skipped, as with any concurrent tick, and
-the watchdog reports the older heartbeat if no later tick succeeds. The daily
-GitHub watchdog treats a heartbeat older than 25 hours as stale. Detection
+the watchdog reports the older heartbeat if no later tick succeeds. The
+GitHub watchdog treats a heartbeat older than 3 hours as stale. Detection
 can take until the next successful watchdog run, and GitHub schedule delays
 can extend that interval.
 
@@ -338,10 +379,11 @@ alerts. Simultaneous outages can prevent notifications entirely. Delivery to
 the owner's devices also depends on GitHub notification settings. These
 bounds describe scheduled attempts, not guaranteed completion or delivery.
 
-Release failures after integration become visible owner work; this module
-does not repair signing infrastructure or automatically republish artifacts.
-It retains superseded branches and worktrees for review. Cleanup belongs to
-the approved integration session.
+A release failure after integration is escalated to an agent session; the
+deterministic code itself does not repair signing infrastructure or republish
+artifacts. Superseded branches are kept; clean worktrees are removed.
+Automatic integration trusts the required CI check: a regression that CI
+does not catch reaches `j2k/current` and the next release.
 
 OpenCode HTTP shapes were checked against bee2's installed 2.3.0 OpenAPI
 document. Units were checked with bee2's systemd 259 `systemd-analyze`.

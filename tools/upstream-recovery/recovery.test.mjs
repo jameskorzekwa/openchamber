@@ -6,10 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  advanceJob, checkPhase, loadState, newJob, RELEASE_DISPATCH_GRACE_MS, releasePhase, saveState, VALIDATION_PENDING_LIMIT_MS,
+  advanceJob, checkPhase, escalate, ESCALATION_RETRY_MS, loadState, MAX_ESCALATIONS, newJob, RELEASE_DISPATCH_GRACE_MS, RELEASE_RUNNING_LIMIT_MS,
+  releasePhase,
+  saveState, VALIDATION_PENDING_LIMIT_MS,
 } from './state.mjs';
 import {
-  BOOTSTRAP_TIMEOUTS, command, createOpenCode, discover, heartbeatBody, prepareWorktree, releaseRuns, verifyCandidate, workerPrompt,
+  BOOTSTRAP_TIMEOUTS, closeSyncIssues, command, createOpenCode, discover, escalationPrompt, heartbeatBody, integrateCandidate,
+  prepareWorktree, releaseRuns, retireJob, verifyCandidate, workerPrompt,
 } from './bee2.mjs';
 import { discoveryPort, enforceDeadline, lockedTickResult, reconcile } from './reconcile.mjs';
 import { attentionReason, STALE_AFTER_MS, watchdog } from './watchdog.mjs';
@@ -24,11 +27,13 @@ const identity = {
 };
 const options = { now: 1000, maxAttempts: 3, maxRunMs: 7_200_000 };
 const DAY = 24 * 60 * 60_000;
+const HOUR = 60 * 60_000;
 const success = [{ name: 'Typecheck, lint, test, build, and smoke', status: 'COMPLETED', conclusion: 'SUCCESS' }];
 const ports = (overrides = {}) => ({
   pullRequest: async () => null, active: async () => false,
   persist: async () => {}, registerDeadline: async () => {}, launch: async () => {}, stop: async () => {},
-  verifyHead: async () => true, ...overrides,
+  verifyHead: async () => true, integrate: async () => {}, escalate: async () => {}, retire: async () => {},
+  settle: async () => {}, ...overrides,
 });
 
 test('persists dispatch identity before worker admission and does not launch twice', async () => {
@@ -64,7 +69,7 @@ test('stopped worker retries once per daily tick and stops at a visible owner de
     assert.equal(launches, day + 1);
   }
   await advanceJob(job, adapter, { ...options, now: 3 * DAY });
-  assert.equal(job.phase, 'owner-blocked');
+  assert.equal(job.phase, 'blocked');
   assert.match(job.reason, /without a recovery PR/);
   assert.equal(launches, 3);
 });
@@ -73,22 +78,187 @@ test('live overdue worker becomes visible without spawning a competing worker', 
   const job = { ...newJob(identity, 0), phase: 'running', sessionID: 'ses_test', startedAt: 0 };
   let stopped;
   await advanceJob(job, ports({ active: async () => true, stop: async (id) => { stopped = id; }, launch: async () => assert.fail('duplicate') }), { ...options, now: 8_000_000 });
-  assert.equal(job.phase, 'owner-blocked');
+  assert.equal(job.phase, 'blocked');
   assert.equal(stopped, 'ses_test');
 });
 
-test('only required successful checks on current PR head reach awaiting approval', async () => {
+test('only required successful checks on the current PR head are integrated, with no approval step', async () => {
   assert.equal(checkPhase([]), 'pending');
   assert.equal(checkPhase([{ ...success[0], conclusion: 'SKIPPED' }]), 'pending');
   assert.equal(checkPhase([{ ...success[0], conclusion: 'CANCELLED' }]), 'failed');
   assert.equal(checkPhase(success), 'passed');
   const job = newJob(identity, 0);
-  await advanceJob(job, ports({ pullRequest: async () => ({
-    state: 'OPEN', url: 'https://example.test/pr', headRefOid: '3'.repeat(40), statusCheckRollup: success,
-  }) }), options);
-  assert.equal(job.phase, 'awaiting-owner-approval');
+  const green = { state: 'OPEN', url: 'https://example.test/pr', headRefOid: '3'.repeat(40), statusCheckRollup: success };
+  const events = [];
+  await advanceJob(job, ports({
+    pullRequest: async () => green,
+    persist: async () => events.push(`persist:${job.phase}`),
+    integrate: async (entry, pr) => events.push(`integrate:${entry.sourceCommit}:${pr.headRefOid}`),
+    launch: async () => assert.fail('a green head needs no worker'),
+  }), options);
+  assert.equal(job.phase, 'integrated');
   assert.equal(job.head, '3'.repeat(40));
   assert.equal(job.attempts, 0);
+  // The intent is durable before the push, and the push is leased to the source.
+  assert.deepEqual(events, ['persist:integrating', `integrate:${identity.sourceCommit}:${'3'.repeat(40)}`]);
+  for (const pending of [[], [{ ...success[0], status: 'IN_PROGRESS', conclusion: null }], [{ ...success[0], conclusion: 'FAILURE' }]]) {
+    const waiting = newJob(identity, 0);
+    await advanceJob(waiting, ports({
+      pullRequest: async () => ({ ...green, statusCheckRollup: pending }),
+      integrate: async () => assert.fail('integrated without the required successful check'),
+    }), options);
+    assert.notEqual(waiting.phase, 'integrated');
+  }
+});
+
+test('a failed promotion is repeated by the next tick and never leaves the job waiting', async () => {
+  const job = newJob(identity, 0);
+  const green = { state: 'OPEN', url: 'https://example.test/pr', headRefOid: '3'.repeat(40), statusCheckRollup: success };
+  let pushes = 0;
+  const adapter = ports({ pullRequest: async () => green, integrate: async () => { if (++pushes === 1) throw new Error('push failed'); } });
+  await assert.rejects(advanceJob(job, adapter, options), /push failed/);
+  assert.equal(job.phase, 'integrating');
+  await advanceJob(job, adapter, { ...options, now: HOUR });
+  assert.equal(job.phase, 'integrated');
+  assert.equal(pushes, 2);
+});
+
+test('a blocked job is integrated as soon as its PR head is green and verified', async () => {
+  const job = { ...newJob(identity, 0), phase: 'blocked', attempts: 3, reason: 'Recovery PR checks failed' };
+  const pr = { state: 'OPEN', url: 'https://example.test/pr', headRefOid: '3'.repeat(40), statusCheckRollup: [{ ...success[0], conclusion: 'FAILURE' }] };
+  let pushed = 0;
+  const adapter = ports({ pullRequest: async () => pr, integrate: async () => { pushed++; }, launch: async () => assert.fail('attempts are exhausted') });
+  await advanceJob(job, adapter, options);
+  assert.equal(job.phase, 'blocked');
+  pr.statusCheckRollup = success;
+  await advanceJob(job, adapter, options);
+  assert.equal(job.phase, 'integrated');
+  assert.equal(pushed, 1);
+});
+
+test('repair attempts wait for the previous attempt deadline, so hourly ticks cannot exhaust them at once', async () => {
+  const job = newJob(identity, 0);
+  let launches = 0;
+  const adapter = ports({ launch: async () => { launches++; } });
+  for (let hour = 0; hour <= 6; hour++) await advanceJob(job, adapter, { ...options, now: hour * HOUR });
+  // Attempts at 0h, 2h and 4h (each after the 2-hour deadline), then blocked.
+  assert.equal(launches, 3);
+  assert.equal(job.phase, 'blocked');
+});
+
+test('a stuck subject gets an agent escalation session: persisted before admission, daily, at most three', async () => {
+  const state = { schema: 1, jobs: [] };
+  const subject = { key: 'recovery:abc', kind: 'recovery', open: true, tag: 'v2.8.0', reason: 'Recovery PR checks failed' };
+  const events = [];
+  let live = false;
+  const adapter = ports({
+    active: async () => live,
+    persist: async () => events.push(`persist:${state.escalations[0].phase}`),
+    registerDeadline: async (entry) => events.push(`deadline:${entry.sessionID}:${entry.deadlineAt}`),
+    escalate: async (entry) => { events.push(`launch:${entry.sessionID}`); live = true; },
+  });
+  const budget = { now: 0, maxRunMs: 2 * HOUR };
+  const first = await escalate(state, subject, adapter, budget);
+  assert.match(first.sessionID, /^ses_[0-9a-f]{32}$/);
+  assert.deepEqual(events, ['persist:dispatching', `deadline:${first.sessionID}:${2 * HOUR}`, `launch:${first.sessionID}`]);
+  assert.equal(first.phase, 'admitted');
+  // Same day, or while its session still runs: no second session.
+  await escalate(state, subject, adapter, { ...budget, now: HOUR });
+  await escalate(state, subject, adapter, { ...budget, now: ESCALATION_RETRY_MS });
+  assert.equal(events.length, 3);
+  live = false;
+  for (let day = 1; day <= 5; day++) { await escalate(state, subject, adapter, { ...budget, now: day * ESCALATION_RETRY_MS }); live = false; }
+  assert.equal(state.escalations.length, 1);
+  assert.equal(state.escalations[0].attempts, MAX_ESCALATIONS);
+  assert.equal(events.filter((event) => event.startsWith('launch:')).length, MAX_ESCALATIONS);
+
+  // A lost admission keeps its IDs and deadline; past the deadline it is never sent late.
+  const lost = { schema: 1, jobs: [] };
+  let fail = true;
+  const flaky = ports({ escalate: async () => { if (fail) throw new Error('lost response'); } });
+  await assert.rejects(escalate(lost, subject, flaky, budget), /lost response/);
+  const { sessionID, deadlineAt } = lost.escalations[0];
+  fail = false;
+  await escalate(lost, subject, flaky, { ...budget, now: HOUR });
+  assert.deepEqual([lost.escalations[0].sessionID, lost.escalations[0].deadlineAt, lost.escalations[0].phase], [sessionID, deadlineAt, 'admitted']);
+  const late = { schema: 1, jobs: [] };
+  await assert.rejects(escalate(late, subject, ports({ escalate: async () => { throw new Error('down'); } }), budget));
+  await escalate(late, subject, ports({ escalate: async () => assert.fail('admitted late') }), { ...budget, now: 3 * HOUR });
+  assert.equal(late.escalations[0].phase, 'expired');
+});
+
+test('reconciler escalates a blocked recovery and a failed release, and retires finished jobs', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'recovery-escalate-'));
+  let now = 0;
+  let current = identity;
+  const escalated = [];
+  const retired = [];
+  let settled = 0;
+  let published;
+  let release = { releases: [], validations: [] };
+  const adapter = {
+    ...ports(), now: () => now, discover: async () => current,
+    pullRequest: async () => ({ state: 'CLOSED', url: 'https://example.test/pr', headRefOid: '3'.repeat(40), statusCheckRollup: [] }),
+    escalate: async (entry) => escalated.push(structuredClone(entry)),
+    retire: async (job) => retired.push(job.key),
+    settle: async () => { settled++; },
+    release: async () => release,
+    publish: async (state) => { published = heartbeatBody(state); },
+  };
+  try {
+    await reconcile({ stateDirectory: root }, adapter);
+    assert.equal(escalated.length, 1);
+    assert.equal(escalated[0].kind, 'recovery');
+    assert.match(escalated[0].reason, /closed without integration/);
+    assert.match(escalationPrompt(escalated[0], root), /no owner approval step/);
+    assert.match(escalationPrompt(escalated[0], root), new RegExp(escalated[0].branch.replaceAll('/', '\\/')));
+    assert.match(published, /"kind": "recovery"/);
+    assert.match(attentionReason(published, now), /blocked/);
+    now = HOUR;
+    await reconcile({ stateDirectory: root }, adapter);
+    assert.equal(escalated.length, 1, 'one escalation per day for the same subject');
+
+    // Integrated (by the escalation or otherwise): the job is retired once.
+    current = { ...identity, sourceCommit: '4'.repeat(40), integrated: true };
+    now = 2 * HOUR;
+    const state = await reconcile({ stateDirectory: root }, adapter);
+    assert.equal(state.jobs[0].phase, 'integrated');
+    assert.deepEqual(retired, [state.jobs[0].key]);
+    assert.equal(escalated.length, 2);
+    assert.equal(escalated[1].kind, 'release');
+    assert.match(escalationPrompt(escalated[1], root), /J2K Release succeeded for the current j2k\/current head/);
+    assert.equal(settled, 0, 'sync issues stay open while the release is failing');
+
+    release = { releases: [{ headSha: '4'.repeat(40), status: 'completed', conclusion: 'success', url: 'https://example.test/run', createdAt: '2026-11-23T05:33:36Z' }], validations: [] };
+    now = 3 * HOUR;
+    await reconcile({ stateDirectory: root }, adapter);
+    await reconcile({ stateDirectory: root }, adapter);
+    assert.equal(settled, 1, 'sync issues are closed once per integrated tag');
+    assert.deepEqual(retired.length, 1);
+    assert.doesNotMatch(published, /"kind"/);
+    assert.equal(attentionReason(published, now), '');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('housekeeping closes the superseded PR and the moot sync issues through real gh children', () => {
+  const root = mkdtempSync(join(tmpdir(), 'recovery-retire-'));
+  try {
+    const calls = [];
+    const run = (binary, args) => {
+      calls.push([binary, ...args].join(' '));
+      if (args[0] === 'pr' && args[1] === 'list') return '[{"number":125}]';
+      if (args[0] === 'issue' && args[1] === 'list') {
+        return JSON.stringify([{ number: 126, title: 'Upstream recovery: j2k/v2.9.1' }, { number: 115, title: 'Upstream recovery monitor' }, { number: 7, title: 'Upstream recovery: j2k/v2.9.1 notes' }]);
+      }
+      return '';
+    };
+    retireJob(root, { ...newJob(identity, 0), phase: 'superseded', reason: 'Source changed.' }, run);
+    assert.equal(calls.filter((call) => call.startsWith('gh pr close 125 ')).length, 1);
+    assert.match(calls.find((call) => call.startsWith('gh pr close')), /is superseded\. Source changed\. The branch is kept\./);
+    calls.length = 0;
+    closeSyncIssues(run);
+    assert.deepEqual(calls.filter((call) => call.startsWith('gh issue close')).map((call) => call.split(' ')[3]), ['126']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test('missing CI expires visibly', async () => {
@@ -98,7 +268,7 @@ test('missing CI expires visibly', async () => {
   await advanceJob(job, adapter, options);
   assert.equal(job.phase, 'validating');
   await advanceJob(job, adapter, { ...options, now: 8_000_000 });
-  assert.equal(job.phase, 'owner-blocked');
+  assert.equal(job.phase, 'blocked');
 });
 
 test('failed final-head checks start one repair attempt in the tick that sees them', async () => {
@@ -181,7 +351,7 @@ test('installed API contract admits a worker over HTTP and reconciles a lost res
     if (action === 'prompt') {
       admissions++;
       session.inbox.push({ id: body.id });
-      assert.match(body.text, /Never write j2k\/current/);
+      assert.match(body.text, /Do not write j2k\/current/);
       if (!rejected) { rejected = true; response.destroy(); return; }
       send(200, { data: body }); return;
     }
@@ -200,23 +370,31 @@ test('installed API contract admits a worker over HTTP and reconciles a lost res
   } finally { await new Promise((resolve) => server.close(resolve)); }
 });
 
-test('worker and release workflow retain owner integration boundary', () => {
-  assert.match(workerPrompt(newJob(identity, 0)), /Every integration requires explicit owner approval/);
+test('worker leaves promotion to the reconciler; release workflow publishes only the maintained branch', () => {
+  const prompt = workerPrompt(newJob(identity, 0));
+  assert.match(prompt, /Integration is automatic and needs no approval/);
+  assert.match(prompt, /do not merge the PR: the reconciler does the leased promotion/);
+  assert.match(prompt, /ask him with the question tool/);
+  assert.doesNotMatch(prompt, /owner approval|awaiting/);
   const workflow = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
   assert.doesNotMatch(workflow, /refs\/heads\/release-source:refs\/heads\/j2k\/current/);
   assert.match(workflow, /test "\$SOURCE_REF" = 'j2k\/current'/);
   assert.doesNotMatch(workflow, /startsWith\(github.event.workflow_run.head_branch, 'j2k\/v'\)/);
 });
 
-test('watchdog reports missing, corrupt, stale, and owner-blocked heartbeat', () => {
+test('watchdog reports missing, corrupt, stale, and blocked heartbeat', () => {
   const body = (summary) => `\`\`\`json\n${JSON.stringify(summary)}\n\`\`\``;
   assert.match(attentionReason(null, 1000), /missing/);
   assert.match(attentionReason('not json', 1000), /malformed/);
-  // Daily ticks: yesterday's heartbeat is fresh, a missed tick is stale.
-  assert.equal(attentionReason(body({ schema: 1, checkedAt: 0, jobs: [] }), 24 * 60 * 60_000), '');
+  // Hourly ticks: a heartbeat two ticks old is fresh, an older one is stale.
+  assert.equal(attentionReason(body({ schema: 1, checkedAt: 0, jobs: [] }), 2 * HOUR), '');
   assert.match(attentionReason(body({ schema: 1, checkedAt: 0, jobs: [] }), STALE_AFTER_MS + 1), /stale/);
   assert.equal(attentionReason(body({ schema: 1, checkedAt: 1000, jobs: [] }), 1000), '');
-  assert.match(attentionReason(body({ schema: 1, checkedAt: 1000, jobs: [{ tag: 'v2.8.0', phase: 'awaiting-owner-approval' }] }), 1000), /awaiting-owner-approval/);
+  assert.match(attentionReason(body({ schema: 1, checkedAt: 1000, jobs: [{ tag: 'v2.8.0', phase: 'blocked' }] }), 1000), /blocked/);
+  // No phase waits for the owner: work in progress never raises the alert.
+  for (const phase of ['running', 'validating', 'integrating', 'retry']) {
+    assert.equal(attentionReason(body({ schema: 1, checkedAt: 1000, jobs: [{ tag: 'v2.8.0', phase }] }), 1000), '');
+  }
 });
 
 test('watchdog ignores forged heartbeat, deduplicates attention and propagates GitHub failures', async () => {
@@ -239,14 +417,14 @@ test('watchdog ignores forged heartbeat, deduplicates attention and propagates G
   await assert.rejects(watchdog({ ...github, paginate: async () => { throw new Error('offline'); } }, {}, 1000), /offline/);
 });
 
-test('daily timer runs the reconciler directly, with no model or agent in the schedule', () => {
+test('hourly timer runs the reconciler directly, with no model or agent in the schedule', () => {
   const config = '/srv/recovery/config.json';
   const units = renderUnits(config);
   const service = units['j2k-upstream-recovery.service'];
   const script = new URL('./reconcile.mjs', import.meta.url).pathname;
   assert.deepEqual(service.split('\n').filter((line) => line.startsWith('ExecStart')), [`ExecStart=${process.execPath} ${script} tick ${config}`]);
   assert.doesNotMatch(Object.values(units).join('\n'), /model|provider|prompt|opencode run|password|token|secret/i);
-  assert.match(units['j2k-upstream-recovery.timer'], /^OnCalendar=\*-\*-\* 08:00:00 UTC$/m);
+  assert.match(units['j2k-upstream-recovery.timer'], /^OnCalendar=\*-\*-\* \*:00:00$/m);
   assert.match(units['j2k-upstream-recovery.timer'], /^Persistent=true$/m);
   for (const unsafe of ["/safe/it's/config.json", 'relative/config.json', '/a b/config.json', '/50%/config.json']) {
     assert.throws(() => renderUnits(unsafe), /Unit path/);
@@ -254,14 +432,14 @@ test('daily timer runs the reconciler directly, with no model or agent in the sc
 });
 
 const systemdAnalyze = spawnSync('systemd-analyze', ['--version']).status === 0;
-test('real systemd accepts the units and fires once a day at 08:00 UTC', { skip: !systemdAnalyze && 'systemd-analyze unavailable' }, () => {
+test('real systemd accepts the units and fires every hour on the hour', { skip: !systemdAnalyze && 'systemd-analyze unavailable' }, () => {
   const units = renderUnits('/srv/recovery/config.json');
   const result = verifyUnits(units);
   assert.match(result.calendar, new RegExp(`Normalized form: ${ON_CALENDAR.replaceAll('*', '\\*')}`));
   const elapses = [...result.calendar.matchAll(/(?:Next elapse|Iteration #2): \w+ (\S+ \S+) UTC/g)].map((match) => Date.parse(`${match[1]}Z`));
   assert.equal(elapses.length, 2);
-  assert.equal(elapses[1] - elapses[0], DAY);
-  assert.equal(new Date(elapses[0]).getUTCHours(), 8);
+  assert.equal(elapses[1] - elapses[0], HOUR);
+  assert.equal(new Date(elapses[0]).getUTCMinutes(), 0);
   const broken = { ...units, 'j2k-upstream-recovery.service': units['j2k-upstream-recovery.service'].replace('UMask=', 'Umask=') };
   assert.throws(() => verifyUnits(broken), /Unknown key 'Umask'/);
 });
@@ -316,7 +494,7 @@ test('daily ticks call a model only for actionable recovery', async () => {
     assert.equal(published.jobs[0].phase, 'validating');
     pr = { ...pr, statusCheckRollup: success };
     for (let day = 5; day < 8; day++) await tick(day);
-    assert.equal(published.jobs[0].phase, 'awaiting-owner-approval');
+    assert.equal(published.jobs[0].phase, 'integrated');
     assert.equal(published.error, undefined);
     assert.equal(modelCalls, 1);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -368,7 +546,7 @@ test('admitted worker is interrupted at its deadline without a reconciliation ti
     assert.deepEqual(released, [sessionID]);
     assert.equal(sessions.has('ses_' + 'f'.repeat(32)), true);
     const job = loadState(join(root, 'state.json')).jobs[0];
-    assert.equal(job.phase, 'owner-blocked');
+    assert.equal(job.phase, 'blocked');
     assert.match(job.reason, /2-hour deadline/);
     assert.equal(prompts, 1);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -467,11 +645,11 @@ test('deadline registration verifies real units, refuses foreign files and reads
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
-test('repeated admission errors become owner-blocked while preserving identity', async () => {
+test('repeated admission errors become blocked while preserving identity', async () => {
   const job = newJob(identity, 0);
   const adapter = ports({ launch: async () => { throw new Error('API unavailable'); } });
   for (let attempt = 0; attempt < 3; attempt++) await assert.rejects(advanceJob(job, adapter, options), /API unavailable/);
-  assert.equal(job.phase, 'owner-blocked');
+  assert.equal(job.phase, 'blocked');
   assert.equal(job.attempts, 1);
 });
 
@@ -534,7 +712,8 @@ test('real Git discovery and green-PR readiness verify upstream ancestry, head a
       pullRequest: async () => pr,
       verifyHead: (entry, candidate) => verifyCandidate(state, entry, candidate),
     }), options);
-    assert.equal(job.phase, 'owner-blocked', 'green CI cannot approve an old-base candidate');
+    assert.equal(job.phase, 'running', 'a green old-base candidate is repaired by a worker');
+    assert.equal(job.attempts, 1);
 
     git(fork, 'fetch', upstream, 'main');
     git(fork, 'branch', '-f', job.branch, latest);
@@ -543,7 +722,15 @@ test('real Git discovery and green-PR readiness verify upstream ancestry, head a
     git(fork, 'branch', '-f', job.branch, 'FETCH_HEAD');
     assert.equal(verifyCandidate(state, job, pr), false, 'moved PR head invalidates checked SHA');
     git(fork, 'branch', '-f', job.branch, latest);
-    git(fork, 'reset', '--hard', latest);
+    assert.equal(verifyCandidate(state, job, pr), true);
+    // Real leased promotion. A lease on any other source is refused and
+    // leaves the maintained branch where it was.
+    git(fork, 'config', 'receive.denyCurrentBranch', 'ignore');
+    assert.throws(() => integrateCandidate(state, { ...job, sourceCommit: base }, pr, transport), /git push failed/);
+    assert.equal(git(fork, 'rev-parse', 'j2k/current'), source);
+    integrateCandidate(state, job, pr, transport);
+    assert.equal(git(fork, 'rev-parse', 'j2k/current'), latest);
+    git(fork, 'reset', '--hard');
     assert.equal(verifyCandidate(state, job, pr), false, 'maintained source movement invalidates identity');
     assert.equal(discover(state, transport).integrated, true);
 
@@ -764,10 +951,18 @@ test('release phase: exact-SHA validation in progress is pending, everything els
   const at = (minutes) => T0 + minutes * 60_000;
   const phase = (runs, now = at(10)) => releasePhase(SHA_A, runs, now);
   assert.deepEqual(phase({ releases: [releaseRun()] }), { phase: 'released', url: 'https://example.test/release' });
-  // Existing semantics: an unfinished or failed release run is an error.
-  for (const run of [releaseRun({ status: 'in_progress', conclusion: '' }), releaseRun({ conclusion: 'failure' }), releaseRun({ conclusion: 'cancelled' })]) {
+  // A failed or cancelled release run is an error.
+  for (const run of [releaseRun({ conclusion: 'failure' }), releaseRun({ conclusion: 'cancelled' })]) {
     assert.match(phase({ releases: [run], validations: [validateRun()] }).error, /release requires attention: https:\/\/example.test\/release$/);
   }
+  // A running release is progress (hourly ticks land inside its 45 minutes)
+  // until it overruns 3 hours.
+  const running = releaseRun({ status: 'in_progress', conclusion: '' });
+  const started = Date.parse(running.createdAt);
+  assert.deepEqual(releasePhase(SHA_A, { releases: [running] }, started + 50 * 60_000), {
+    phase: 'releasing', url: 'https://example.test/release', reason: `Not released yet: J2K Release is in_progress for ${SHA_A}.`,
+  });
+  assert.match(releasePhase(SHA_A, { releases: [running] }, started + RELEASE_RUNNING_LIMIT_MS + 1).error, /release requires attention/);
   for (const status of ['queued', 'in_progress', 'waiting']) {
     const pending = phase({ releases: [releaseRun({ conclusion: 'skipped' })], validations: [validateRun({ status })] });
     assert.equal(pending.phase, 'validating');
@@ -913,7 +1108,7 @@ test('restored A identity after A to B transition becomes a visible owner decisi
     await reconcile({ stateDirectory: root }, adapter);
     assert.equal(launches, 2);
     const restored = published.jobs.find((job) => job.sourceCommit === identity.sourceCommit);
-    assert.equal(restored.phase, 'owner-blocked');
+    assert.equal(restored.phase, 'blocked');
     assert.match(restored.reason, /restored/i);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -928,15 +1123,18 @@ for (const state of ['CLOSED', 'MERGED']) {
       stop: async (id) => { stopped = id; },
     }), { ...options, now: options.maxRunMs + 1 });
     assert.equal(stopped, 'ses_overdue');
-    assert.equal(job.phase, 'owner-blocked');
+    assert.equal(job.phase, 'blocked');
   });
 }
 
-test('green CI cannot claim readiness when exact head verification fails', async () => {
+test('green CI is not integrated when exact head verification fails; a worker repairs it', async () => {
   const job = newJob(identity, 0);
   await advanceJob(job, ports({
     pullRequest: async () => ({ state: 'OPEN', url: 'https://example.test/pr', headRefOid: '3'.repeat(40), statusCheckRollup: success }),
     verifyHead: async () => false,
+    integrate: async () => assert.fail('an unverified head was promoted'),
   }), options);
-  assert.equal(job.phase, 'owner-blocked');
+  assert.equal(job.phase, 'running');
+  assert.equal(job.attempts, 1);
+  assert.match(job.reason, /lacks the upstream commit/);
 });

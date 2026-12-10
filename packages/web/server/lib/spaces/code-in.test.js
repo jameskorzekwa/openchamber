@@ -98,8 +98,12 @@ describe('hostState and unexpectedChanges', () => {
     const host = createTestHost();
     const { repo } = makeBait(host);
     const before = hostState(repo);
-    // A socket path has a short length limit, so it is made in a short folder and moved in.
-    const short = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-'));
+    // A socket path has a short length limit (104 bytes on macOS), so it is made in a short folder
+    // and moved in. The test run redirects os.tmpdir() two folders deep
+    // (openchamber-web-tests-*/suite-*), which under macOS's /var/folders is already too long, so
+    // the folder is made beside that redirect: shorter, and on the same filesystem for the rename.
+    const redirected = /[\\/]openchamber-web-tests-[^\\/]+[\\/]suite-[^\\/]+$/.test(os.tmpdir());
+    const short = fs.mkdtempSync(path.join(redirected ? path.resolve(os.tmpdir(), '..', '..') : os.tmpdir(), 'oc-'));
     const server = net.createServer();
     let writer = null;
     await new Promise((resolve, reject) => {

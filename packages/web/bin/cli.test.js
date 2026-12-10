@@ -916,9 +916,18 @@ describe('compatibility exports', () => {
   it('includes ngrok in fallback tunnel providers when no server is reachable', async () => {
     await withTempOpenChamberDataDir(async () => {
       const port = await allocateLoopbackPort();
-      const output = await captureStdout(async () => {
-        await commands.tunnel({ json: true, explicitPort: true, port }, 'providers');
-      });
+      // The command also probes the default port. A machine that runs
+      // OpenChamber there (the macOS release runner does) would answer, so
+      // every probe is refused here.
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+      let output;
+      try {
+        output = await captureStdout(async () => {
+          await commands.tunnel({ json: true, explicitPort: true, port }, 'providers');
+        });
+      } finally {
+        fetchMock.mockRestore();
+      }
 
       const body = JSON.parse(output);
       expect(body.source).toBe('fallback');
