@@ -113,6 +113,7 @@ export function workerPrompt(job) {
 You own only this isolated worktree and branch ${job.branch}.
 Upstream ${job.tag} is ${job.upstreamCommit}; patch-series source is ${job.sourceCommit}; previous base is ${job.previousBase} at ${job.previousBaseCommit}.
 Read AGENTS.md and matching skills. Check existing PR for your branch before doing work.
+The fork is https://github.com/${REPOSITORY}.git and upstream is https://github.com/${UPSTREAM}.git. Fetch and push with those URLs when the worktree's own remotes are missing or unusable.
 Rebase the patch series using those exact upstream and previous-base commit IDs, resolve conflicts semantically, and preserve the user's local features. Account for each local patch.
 Run the required focused regressions and check:changed. Fix failed CI on an existing PR.
 Commit and push only ${job.branch}; open or update a PR targeting j2k/current, describing checks, conflicts and any dropped patches.
