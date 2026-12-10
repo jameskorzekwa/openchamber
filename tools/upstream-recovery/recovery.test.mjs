@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
-  advanceJob, checkPhase, escalate, ESCALATION_RETRY_MS, loadState, MAX_ESCALATIONS, newJob, RELEASE_DISPATCH_GRACE_MS, releasePhase,
+  advanceJob, checkPhase, escalate, ESCALATION_RETRY_MS, loadState, MAX_ESCALATIONS, newJob, RELEASE_DISPATCH_GRACE_MS, RELEASE_RUNNING_LIMIT_MS,
+  releasePhase,
   saveState, VALIDATION_PENDING_LIMIT_MS,
 } from './state.mjs';
 import {
@@ -950,10 +951,18 @@ test('release phase: exact-SHA validation in progress is pending, everything els
   const at = (minutes) => T0 + minutes * 60_000;
   const phase = (runs, now = at(10)) => releasePhase(SHA_A, runs, now);
   assert.deepEqual(phase({ releases: [releaseRun()] }), { phase: 'released', url: 'https://example.test/release' });
-  // Existing semantics: an unfinished or failed release run is an error.
-  for (const run of [releaseRun({ status: 'in_progress', conclusion: '' }), releaseRun({ conclusion: 'failure' }), releaseRun({ conclusion: 'cancelled' })]) {
+  // A failed or cancelled release run is an error.
+  for (const run of [releaseRun({ conclusion: 'failure' }), releaseRun({ conclusion: 'cancelled' })]) {
     assert.match(phase({ releases: [run], validations: [validateRun()] }).error, /release requires attention: https:\/\/example.test\/release$/);
   }
+  // A running release is progress (hourly ticks land inside its 45 minutes)
+  // until it overruns 3 hours.
+  const running = releaseRun({ status: 'in_progress', conclusion: '' });
+  const started = Date.parse(running.createdAt);
+  assert.deepEqual(releasePhase(SHA_A, { releases: [running] }, started + 50 * 60_000), {
+    phase: 'releasing', url: 'https://example.test/release', reason: `Not released yet: J2K Release is in_progress for ${SHA_A}.`,
+  });
+  assert.match(releasePhase(SHA_A, { releases: [running] }, started + RELEASE_RUNNING_LIMIT_MS + 1).error, /release requires attention/);
   for (const status of ['queued', 'in_progress', 'waiting']) {
     const pending = phase({ releases: [releaseRun({ conclusion: 'skipped' })], validations: [validateRun({ status })] });
     assert.equal(pending.phase, 'validating');
