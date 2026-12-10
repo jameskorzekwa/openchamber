@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// Deterministic scheduling through systemd user units. A daily timer runs
+// Deterministic scheduling through systemd user units. An hourly timer runs
 // `reconcile.mjs tick`; each admitted worker gets a one-shot deadline timer
 // that runs `reconcile.mjs deadline` for exactly its session. No model, agent
 // or credential is involved in scheduling.
-// Install only after deployment approval.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +10,9 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const UNIT = 'j2k-upstream-recovery';
-export const ON_CALENDAR = '*-*-* 08:00:00 UTC';
+// Hourly: a tick costs a few seconds and no model call, and integration
+// follows green checks within the hour instead of the next day.
+export const ON_CALENDAR = '*-*-* *:00:00';
 export const USER_UNIT_DIRECTORY = '/home/jkorzekwa/.config/systemd/user';
 // Used only when a tick admits a worker for actionable recovery.
 export const DEFAULT_MODEL = { providerID: 'claude-agent', id: 'opus' };
@@ -43,8 +44,8 @@ export function configuration(file) {
   if (!isAbsolute(config.stateDirectory || '') || !config.model.providerID || !config.model.id) {
     throw new Error('Config requires absolute stateDirectory and model {providerID,id}');
   }
-  if (config.referenceRepository !== undefined && !isAbsolute(config.referenceRepository)) {
-    throw new Error('Config referenceRepository must be an absolute path');
+  for (const name of ['referenceRepository', 'projectRepository']) {
+    if (config[name] !== undefined && !isAbsolute(config[name])) throw new Error(`Config ${name} must be an absolute path`);
   }
   return config;
 }
@@ -78,7 +79,7 @@ export function renderUnits(configFile, node = process.execPath) {
     ['tick', configFile], node, { unit: '', service: '' });
   const timer = `${MARKER}
 [Unit]
-Description=Daily 08:00 UTC J2K upstream recovery check
+Description=Hourly J2K upstream recovery check
 
 [Timer]
 OnCalendar=${ON_CALENDAR}

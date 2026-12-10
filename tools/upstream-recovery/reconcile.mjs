@@ -3,8 +3,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { advanceJob, identityKey, loadState, newJob, releasePhase, saveState } from './state.mjs';
-import { command, createOpenCode, discover, gh, GH_REPOSITORY, prepareWorktree, publishHeartbeat, pullRequest, releaseRuns, secretPassword, verifyCandidate } from './bee2.mjs';
+import { advanceJob, escalate, identityKey, loadState, newJob, releasePhase, saveState } from './state.mjs';
+import {
+  closeSyncIssues, command, createOpenCode, discover, escalationPrompt, gh, integrateCandidate, prepareWorktree,
+  publishHeartbeat, pullRequest, releaseRuns, retireJob, secretPassword, verifyCandidate,
+} from './bee2.mjs';
 import { configuration, registerDeadline, releaseDeadline } from './schedule.mjs';
 
 export async function reconcile(config, ports) {
@@ -15,6 +18,8 @@ export async function reconcile(config, ports) {
   state.checkedAt = now;
   delete state.error;
   delete state.release;
+  const budget = { now, maxRunMs: 2 * 60 * 60_000 };
+  for (const entry of state.escalations ?? []) entry.open = false;
   try {
     const identity = await ports.discover();
     state.current = {
@@ -22,13 +27,13 @@ export async function reconcile(config, ports) {
       upstreamCommit: identity.upstreamCommit, integrated: identity.integrated,
     };
     const key = identityKey(identity);
-    // A changed source cannot steal an active worker's branch. Retain every
-    // older job and worktree until its owner can review or discard it.
+    // A changed source cannot steal an active worker's branch. An older job
+    // is superseded only once its session is inactive, then retired below.
     for (const job of state.jobs) {
       if (job.key === key || ['superseded', 'integrated'].includes(job.phase)) continue;
       if (job.sessionID && await ports.active(job.sessionID)) {
         if (now - job.startedAt > 2 * 60 * 60_000) {
-          job.phase = 'owner-blocked';
+          job.phase = 'blocked';
           job.reason = 'Superseded worker exceeded its time budget; interrupt requested.';
           persist();
           await ports.stop(job.sessionID);
@@ -39,13 +44,22 @@ export async function reconcile(config, ports) {
         return state;
       }
       job.phase = 'superseded';
-      job.reason = `Source changed; retained for review. Replacement identity ${key}.`;
+      job.reason = `Source changed. Replacement identity ${key}.`;
     }
     if (identity.integrated) {
       for (const job of state.jobs.filter((entry) => entry.upstreamCommit === identity.upstreamCommit)) job.phase = 'integrated';
       const { phase, url, reason, error } = releasePhase(identity.sourceCommit, await ports.release(identity.sourceCommit), now);
       state.release = { sourceCommit: identity.sourceCommit, phase, url: url ?? null, reason: reason ?? null };
-      if (error) state.error = error;
+      if (error) {
+        state.error = error;
+        await escalate(state, {
+          key: `release:${identity.sourceCommit}`, kind: 'release', open: true, tag: identity.tag,
+          sourceCommit: identity.sourceCommit, reason: error, url: url ?? null,
+        }, { ...ports, persist }, budget);
+      } else if (state.settledTag !== identity.tag) {
+        await ports.settle();
+        state.settledTag = identity.tag;
+      }
     } else {
       let job = state.jobs.find((entry) => entry.key === key);
       if (!job) {
@@ -53,12 +67,28 @@ export async function reconcile(config, ports) {
         state.jobs.push(job);
         persist();
       } else if (['superseded', 'integrated'].includes(job.phase)) {
-        job.phase = 'owner-blocked';
-        job.reason = 'A previous recovery identity was restored. Review its retained session, branch and PR before retrying.';
+        job.phase = 'blocked';
+        job.reason = 'A previous recovery identity was restored; its earlier branch and PR must be reconciled.';
       }
-      await advanceJob(job, { ...ports, persist }, {
-        now, maxAttempts: 3, maxRunMs: 2 * 60 * 60_000,
-      });
+      await advanceJob(job, { ...ports, persist }, { ...budget, maxAttempts: 3 });
+      if (job.phase === 'blocked') {
+        await escalate(state, {
+          key: `recovery:${job.key}`, kind: 'recovery', open: true, jobKey: job.key, tag: job.tag,
+          sourceCommit: job.sourceCommit, upstreamCommit: job.upstreamCommit, branch: job.branch,
+          pr: job.pr ?? null, workerSessionID: job.sessionID ?? null, reason: job.reason,
+        }, { ...ports, persist }, budget);
+      }
+    }
+    // Jobs that are over: close a superseded PR, drop a clean worktree. A
+    // failure here is retried next tick and never fails the reconciliation.
+    for (const job of state.jobs) {
+      if (!['superseded', 'integrated'].includes(job.phase) || job.retiredAt) continue;
+      if (job.sessionID && await ports.active(job.sessionID)) continue;
+      try {
+        await ports.retire(job);
+        job.retiredAt = now;
+        delete job.retireError;
+      } catch (error) { job.retireError = error.message; }
     }
   } catch (error) {
     // Do not change dispatch IDs after ambiguous API failures. The next tick
@@ -80,10 +110,11 @@ export async function enforceDeadline(config, sessionID, deadlineAt, ports) {
   if (await ports.active(sessionID)) {
     const file = join(config.stateDirectory, 'state.json');
     const state = loadState(file);
+    // An escalation session has no job: it is only interrupted.
     const job = state.jobs.find((entry) => entry.sessionID === sessionID);
-    if (job && job.phase !== 'owner-blocked') {
-      job.phase = 'owner-blocked';
-      job.reason = 'Worker reached its 2-hour deadline. Interrupt requested; inspect the session before resuming.';
+    if (job && job.phase !== 'blocked') {
+      job.phase = 'blocked';
+      job.reason = 'Worker reached its 2-hour deadline and was interrupted.';
       saveState(file, state);
     }
     await ports.stop(sessionID);
@@ -153,7 +184,13 @@ async function main() {
     pullRequest,
     verifyHead: (job, pr) => verifyCandidate(config.stateDirectory, job, pr),
     registerDeadline: (job) => registerDeadline(resolve(configFile), job),
-    launch: (job) => api.launch(job, prepareWorktree(config.stateDirectory, job), config.model),
+    launch: (job) => api.launch(job, prepareWorktree(config.stateDirectory, job, config.projectRepository), config.model),
+    integrate: (job, pr) => integrateCandidate(config.stateDirectory, job, pr),
+    escalate: (entry) => api.launch(entry, config.projectRepository ?? config.stateDirectory, config.model, {
+      title: `Upstream ${entry.kind} escalation ${entry.tag}`, text: escalationPrompt(entry, config.stateDirectory),
+    }),
+    retire: (job) => retireJob(config.stateDirectory, job),
+    settle: () => closeSyncIssues(),
     release: (sha) => releaseRuns(sha),
     publish: publishHeartbeat,
   });

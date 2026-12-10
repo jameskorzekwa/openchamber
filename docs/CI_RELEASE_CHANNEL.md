@@ -37,14 +37,19 @@ If `main` has diverged, the workflow opens a mirror-divergence issue and stops.
 It never force-pushes `main`. Divergence has exactly one cause: something was
 merged into `main` directly. Every pull request in this fork targets
 `j2k/current`; a change merged to `main` is not released, breaks the sync, and
-must be ported. Merges require explicit owner approval and must target
+must be ported. Merges must target
 `j2k/current`. If the series conflicts, it pushes a recovery
 branch at the pre-rebase series head, opens `Rebase conflict: patch series vs
 vX.Y.Z`, and stops without publishing.
 
 The bee2 [recovery reconciler](../tools/upstream-recovery/DOCUMENTATION.md)
 prepares a neutral `recovery/upstream-*` branch and a PR against `j2k/current`.
-It monitors exact-head checks and waits for owner approval before integration.
+It monitors exact-head checks and, once the required check is green on a head
+that contains the upstream release, promotes that head to `j2k/current` itself
+with a leased push. No step waits for owner approval; a stuck recovery or a
+failed release is escalated to an agent session on bee2. Until that promotion,
+hourly sync runs fail with the conflict or blocked error below; that is the
+expected waiting state, not a fault.
 A push to `j2k/vX.Y.Z` still runs validation, but cannot start publication.
 
 If a release branch already exists at a commit based on the expected upstream
