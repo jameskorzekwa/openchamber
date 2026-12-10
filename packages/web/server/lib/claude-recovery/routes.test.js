@@ -21,6 +21,8 @@ test('direct prompt cannot bypass a hold, but off passes it through', () => {
     post(route, handler) { handlers.set(route, handler); },
     get() {},
   });
+  expect(handlers.has('/api/session/:sessionId/prompt_async')).toBe(true);
+  expect(handlers.has('/api/session/:sessionId/form/:formId/reply')).toBe(true);
   const handler = handlers.get('/api/session/:sessionId/prompt');
   let code = 0;
   let passed = false;
