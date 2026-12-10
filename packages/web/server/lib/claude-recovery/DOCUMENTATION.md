@@ -1,8 +1,10 @@
 # Claude recovery companion
 
-`status.ts` reads the bee2 controller's owner-private state only when
-`OPENCHAMBER_CLAUDE_RECOVERY_DIR` names its directory. Unset means disabled
-and preserves the normal error, goal and queue behavior on every other host.
+`status.ts` reads the controller's owner-private state from the fixed
+`XDG_STATE_HOME/claude-auth-recovery` directory. An explicit
+`OPENCHAMBER_CLAUDE_RECOVERY_DIR` overrides that location for isolated tests;
+an empty override disables it. Absent or disabled capability preserves the
+normal error, goal and queue behavior on every other host.
 The controller writes `capability.json` and `public.json` atomically at schema
 1; both must say enabled. A retained snapshot after the controller's one-step
 off switch cannot activate the companion.
@@ -26,5 +28,5 @@ session; the controller's verified continuation goes straight to OpenCode.
 
 An OpenChamber restart reconstructs status from the controller snapshot and
 queue from its existing persisted file. It does not restart the external
-OpenCode service on bee2. Disabling the capability environment variable
-restores the pre-companion behavior without a data migration.
+OpenCode service on bee2. Disabling the controller capability restores the
+pre-companion behavior without a data migration or launcher environment change.
