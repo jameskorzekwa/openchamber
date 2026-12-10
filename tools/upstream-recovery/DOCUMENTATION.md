@@ -124,8 +124,11 @@ OpenChamber, where its session is listed with the `openchamber` project.
   `release.phase: "validating"` and "Not released", with no error, and the
   tick exits 0. After that validation succeeds, J2K Release normally starts
   within seconds, so `release-dispatch-pending` lasts at most 30 minutes.
-  An unfinished, failed or cancelled release run, a failed or cancelled
-  validation, no matching run, or an expired window remains an error. Runs
+  A queued or running release run is `releasing`, also with no error, for up
+  to 3 hours (a release takes about 45 minutes, so an hourly tick often lands
+  inside one). A failed or cancelled release run, a failed or cancelled
+  validation, no matching run, or an expired window is an error, and the
+  release is escalated. Runs
   for other SHAs, pull-request validations and other branches are ignored. A failed heartbeat write fails the tick; GitHub
   subsequently observes the stale heartbeat.
 - Credentials come from bee2 Secret Service inside the HTTP consumer.
