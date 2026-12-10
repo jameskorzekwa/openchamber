@@ -257,6 +257,7 @@ test('housekeeping closes the superseded PR and the moot sync issues through rea
     assert.match(calls.find((call) => call.startsWith('gh pr close')), /is superseded\. Source changed\. The branch is kept\./);
     calls.length = 0;
     closeSyncIssues(run);
+    assert.match(calls.find((call) => call.startsWith('gh issue list')), /--search in:title "Upstream recovery" --json/);
     assert.deepEqual(calls.filter((call) => call.startsWith('gh issue close')).map((call) => call.split(' ')[3]), ['126']);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
