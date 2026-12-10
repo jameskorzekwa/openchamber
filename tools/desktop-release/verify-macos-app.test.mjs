@@ -68,7 +68,7 @@ test('server verification checks the packaged payload using the app executable',
     opencodeVersion: '2.3.0', verifyServer,
   }), { version: '2.3.0', ran: true });
   assert.deepEqual(calls, [['/fixture/Resources/opencode-server', {
-    platform: 'darwin', arch: 'arm64', version: '2.3.0', runtime: '/fixture/MacOS/OpenChamber',
+    platform: 'darwin', arch: 'arm64', version: '2.3.0', runtime: '/fixture/MacOS/OpenChamber', executeProbe: true,
   }]]);
 });
 
@@ -81,6 +81,7 @@ test('trusted signing verification checks the payload without executing candidat
       checked = true;
       assert.equal(directory, '/fixture/Resources/opencode-server');
       assert.equal(options.runtime, undefined);
+      assert.equal(options.executeProbe, false);
       assert.equal(options.version, '2.3.0');
     },
   });
