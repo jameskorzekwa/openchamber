@@ -118,7 +118,7 @@ const createOpenCode = () => {
   return { state, fetchImpl };
 };
 
-const createRuntime = ({ dataDir = makeDataDir(), openCode = createOpenCode(), knowledge = null, retryDelayMs, resolveAutoSelection, now, beforeScheduledTaskSend, validateScheduledTaskTarget, onScheduledTaskResult, scheduledMaxAttempts, persistSessionGoal, isDeliveryHeld, deliveryHoldReady } = {}) => {
+const createRuntime = ({ dataDir = makeDataDir(), openCode = createOpenCode(), knowledge = null, retryDelayMs, resolveAutoSelection, now, beforeScheduledTaskSend, validateScheduledTaskTarget, onScheduledTaskResult, scheduledMaxAttempts, persistSessionGoal, isDeliveryHeld, isRecoveryHeld, deliveryHoldReady } = {}) => {
   let eventHandler = () => {};
   let statusHandler = () => {};
   const broadcasts = [];
@@ -147,6 +147,7 @@ const createRuntime = ({ dataDir = makeDataDir(), openCode = createOpenCode(), k
   if (now) options.now = now;
   if (persistSessionGoal) options.persistSessionGoal = persistSessionGoal;
   if (isDeliveryHeld) options.isDeliveryHeld = isDeliveryHeld;
+  if (isRecoveryHeld) options.isRecoveryHeld = isRecoveryHeld;
   if (deliveryHoldReady) options.deliveryHoldReady = deliveryHoldReady;
   const runtime = createMessageQueueRuntime(options);
   // The hub hands server-side subscribers already-translated events.
@@ -873,6 +874,21 @@ describe('message queue runtime', () => {
     await vi.waitFor(() => expect(openCode.state.sent).toHaveLength(1));
     await replayAfterSend();
     expect(sendPosts(openCode)).toHaveLength(1);
+  });
+
+  it('retains new input through a Claude recovery hold and refuses manual take', async () => {
+    let held = true;
+    const { runtime, openCode, emit } = createRuntime({ isRecoveryHeld: () => held, dispatchQuietMs: 1 });
+    runtime.start();
+    const admitted = await runtime.enqueue(SESSION, DIRECTORY, item());
+    emit({ type: 'session.status', properties: { sessionID: SESSION, status: { type: 'idle' } } });
+    await settle();
+    expect(openCode.state.sent).toHaveLength(0);
+    await expect(runtime.takeAll(SESSION)).rejects.toMatchObject({ status: 409 });
+    expect(runtime.snapshot().sessions.find((entry) => entry.sessionId === SESSION)?.items).toHaveLength(1);
+    held = false;
+    runtime.release(SESSION);
+    await vi.waitFor(() => expect(openCode.state.sent).toHaveLength(1));
   });
 
   it('delivers a restored queue only once the hold owner has loaded', async () => {
