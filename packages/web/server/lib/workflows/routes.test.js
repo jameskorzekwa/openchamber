@@ -91,7 +91,12 @@ describe('workflow routes', () => {
     expect(response.status).toBe(202);
     const [id, delivery, via] = accept.mock.calls[0];
     expect([id, delivery.body.toString('utf8'), delivery.headers['x-github-event'], via]).toEqual(['AAAAAAAAAAAAAAAAAAAAAA', body, 'push', 'direct']);
-    expect((await api.post('/api/hooks/AAAAAAAAAAAAAAAAAAAAAA').set('content-type', 'text/plain').send('x'.repeat(1024 * 1024 + 1))).status).toBe(413);
+    // The server answers 413 and closes without reading the rest. A client still writing then may
+    // see the reset before the answer (the macOS release runner did, failing a release); both mean
+    // the body was refused.
+    const refused = await api.post('/api/hooks/AAAAAAAAAAAAAAAAAAAAAA').set('content-type', 'text/plain')
+      .send('x'.repeat(1024 * 1024 + 1)).then((result) => result.status, (error) => error.code);
+    expect([413, 'ECONNRESET', 'EPIPE']).toContain(refused);
     expect(accept).toHaveBeenCalledTimes(1);
   });
 
