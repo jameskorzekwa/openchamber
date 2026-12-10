@@ -19,7 +19,7 @@ afterEach(async () => {
 
 // The real task store, queue and scheduler against a fake OpenCode. The task's first attempt has
 // already failed, so the scheduler picks the wait up at start, as it does after a restart.
-const setUp = async ({ down = true } = {}) => {
+const setUp = async ({ down = true, maxAttempts = 4 } = {}) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'oc-send-retry-'));
   cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
   const store = createProjectConfigRuntime({ fsPromises, path, projectsDirPath: root });
@@ -68,7 +68,7 @@ const setUp = async ({ down = true } = {}) => {
     buildOpenCodeUrl: (route) => `http://opencode.test${route}`,
     getOpenCodeAuthHeaders: () => ({}),
     isFolderUnreachable: async () => false,
-    sendRetry: { maxAttempts: 4, delayMs: () => 20 },
+    sendRetry: { maxAttempts, delayMs: () => 20 },
     logger: { info: () => {}, warn: () => {} },
   });
   cleanups.push(async () => {
@@ -92,7 +92,9 @@ const setUp = async ({ down = true } = {}) => {
 
 describe('a once task whose session does not answer', () => {
   it('sends the prompt once when the session answers again, then turns off', async () => {
-    const { scheduler, state, stored, witnessSent } = await setUp();
+    // Enough attempts that the retries cannot run out before the session comes back below: with
+    // 4 attempts 20 ms apart, a slow CI machine reached "failed" between the poll and the checks.
+    const { scheduler, state, stored, witnessSent } = await setUp({ maxAttempts: 10_000 });
     await scheduler.start();
     await expect.poll(async () => (await stored()).state.sendRetry?.attempts).toBeGreaterThanOrEqual(2);
     expect(await stored()).toMatchObject({ enabled: true, state: { lastStatus: 'queued' } });
