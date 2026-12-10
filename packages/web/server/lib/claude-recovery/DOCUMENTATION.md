@@ -21,7 +21,7 @@ assistant turn. Queued input persists in OpenChamber and is dispatched only
 after the hold clears and OpenCode is idle. The explicit take routes also
 refuse delivery while held. UI actions inspect the same status route before
 submitting or resuming a queued message. The OpenChamber server also rejects
-direct UI prompt, command, synthetic, model and agent writes for a held
+direct UI prompt, command, synthetic, shell, form reply, model and agent writes for a held
 session; the controller's verified continuation goes straight to OpenCode.
 
 An OpenChamber restart reconstructs status from the controller snapshot and
