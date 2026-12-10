@@ -489,7 +489,11 @@ jobs:
             --certificate-sha256 "$OPENCHAMBER_PRIVATE_CERTIFICATE_SHA256" \
             --skip-cli-execution true --artifact-label 'final signed app'
           zip="$dist/OpenChamber-$version-mac-arm64.zip"
-          extracted="$RUNNER_TEMP/openchamber-desktop-zip"
+          # A fresh folder per attempt: a failed attempt can leave its ZIP
+          # folder and a still-mounted DMG behind on the self-hosted runner,
+          # and fixed names then failed the next attempt with "File exists".
+          verify_root="$(mktemp -d "$RUNNER_TEMP/openchamber-desktop-verify.XXXXXX")"
+          extracted="$verify_root/zip"
           mkdir "$extracted"
           ditto -x -k "$zip" "$extracted"
           node trusted/tools/desktop-release/verify-macos-app.mjs \
@@ -498,9 +502,9 @@ jobs:
             --opencode-version "$opencode_version" \
             --certificate-sha256 "$OPENCHAMBER_PRIVATE_CERTIFICATE_SHA256" \
             --skip-cli-execution true --artifact-label 'final ZIP app'
-          mounted="$RUNNER_TEMP/openchamber-desktop-dmg"
+          mounted="$verify_root/dmg"
           mkdir "$mounted"
-          trap 'hdiutil detach "$mounted" >/dev/null 2>&1 || true' EXIT
+          trap 'hdiutil detach "$mounted" >/dev/null 2>&1 || hdiutil detach -force "$mounted" >/dev/null 2>&1 || true' EXIT
           hdiutil attach -readonly -nobrowse -mountpoint "$mounted" "$dmg" >/dev/null
           node trusted/tools/desktop-release/verify-macos-app.mjs \
             --app "$mounted/OpenChamber.app" --dmg "$dmg" --version "$version" \
