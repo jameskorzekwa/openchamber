@@ -1,8 +1,8 @@
-version: 2.8.0-j2k.2
+version: 2.9.1-j2k.1
 files:
-  - url: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.8.0-j2k.2/OpenChamber-2.8.0-j2k.2-mac-arm64.zip
-    sha512: ttmVNi2qb7Ht2aZJI1MtLQ95OKiopwQUzQBU/aWwpvkTRkTQh4D72fNaR9G8pYuQvKcDsQsQj5gAysh+Nz3VLw==
-    size: 166904022
-path: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.8.0-j2k.2/OpenChamber-2.8.0-j2k.2-mac-arm64.zip
-sha512: ttmVNi2qb7Ht2aZJI1MtLQ95OKiopwQUzQBU/aWwpvkTRkTQh4D72fNaR9G8pYuQvKcDsQsQj5gAysh+Nz3VLw==
-releaseDate: '2026-11-29T18:35:06.000Z'
+  - url: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.9.1-j2k.1/OpenChamber-2.9.1-j2k.1-mac-arm64.zip
+    sha512: xKJGvZ+FeeLS09XPmfWD/uaMIcbfrFl3TmgipXMtgNmSAQlWafiqSdcRs+cTq9fzp1gxGaN+l0z9IB9OK0OLBg==
+    size: 185436430
+path: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.9.1-j2k.1/OpenChamber-2.9.1-j2k.1-mac-arm64.zip
+sha512: xKJGvZ+FeeLS09XPmfWD/uaMIcbfrFl3TmgipXMtgNmSAQlWafiqSdcRs+cTq9fzp1gxGaN+l0z9IB9OK0OLBg==
+releaseDate: '2026-12-10T06:17:57.000Z'
