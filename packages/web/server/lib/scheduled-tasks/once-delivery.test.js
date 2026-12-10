@@ -19,7 +19,7 @@ afterEach(async () => {
 
 // The real task store, queue and scheduler against a fake OpenCode. The task's first attempt has
 // already failed, so the scheduler picks the wait up at start, as it does after a restart.
-const setUp = async ({ down = true, retry = { maxAttempts: 4, delayMs: () => 20 } } = {}) => {
+const setUp = async ({ down = true, maxAttempts = 4 } = {}) => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'oc-send-retry-'));
   cleanups.push(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
   const store = createProjectConfigRuntime({ fsPromises, path, projectsDirPath: root });
@@ -68,7 +68,7 @@ const setUp = async ({ down = true, retry = { maxAttempts: 4, delayMs: () => 20 
     buildOpenCodeUrl: (route) => `http://opencode.test${route}`,
     getOpenCodeAuthHeaders: () => ({}),
     isFolderUnreachable: async () => false,
-    sendRetry: retry,
+    sendRetry: { maxAttempts, delayMs: () => 20 },
     logger: { info: () => {}, warn: () => {} },
   });
   cleanups.push(async () => {
@@ -92,24 +92,14 @@ const setUp = async ({ down = true, retry = { maxAttempts: 4, delayMs: () => 20 
 
 describe('a once task whose session does not answer', () => {
   it('sends the prompt once when the session answers again, then turns off', async () => {
-    // Slower retries than the other cases: the loop must still be waiting when the
-    // assertions read it, even on a busy machine.
-    const { scheduler, state, stored, witnessSent } = await setUp({ retry: { maxAttempts: 6, delayMs: () => 100 } });
+    // Enough attempts that the retries cannot run out before the session comes back below: with
+    // 4 attempts 20 ms apart, a slow CI machine reached "failed" between the poll and the checks.
+    const { scheduler, state, stored, witnessSent } = await setUp({ maxAttempts: 10_000 });
     await scheduler.start();
-    // Every attempt rewrites the task, and the last one turns it off. Wait for a
-    // stored queue state that carries the failed attempt's note, then read it as one
-    // snapshot instead of sampling each field while the loop runs.
-    const queuedTask = async () => {
-      const task = await stored();
-      return task.state.lastStatus === 'queued' && /fetch failed\. Trying again\.$/.test(task.state.lastError ?? '') ? task : null;
-    };
-    await expect.poll(async () => (await queuedTask()) !== null, { timeout: 5_000 }).toBe(true);
-    const waiting = await queuedTask();
-    expect(waiting).not.toBeNull();
-    expect(waiting).toMatchObject({ enabled: true, state: { lastStatus: 'queued' } });
-    expect(waiting?.state.sendRetry?.attempts).toBeGreaterThanOrEqual(2);
-    expect(waiting?.state.lastError).toMatch(/fetch failed\. Trying again\.$/);
-    expect(waiting?.state.nextRunAt).toBeGreaterThan(Date.now() - 1_000);
+    await expect.poll(async () => (await stored()).state.sendRetry?.attempts).toBeGreaterThanOrEqual(2);
+    expect(await stored()).toMatchObject({ enabled: true, state: { lastStatus: 'queued' } });
+    expect((await stored()).state.lastError).toMatch(/fetch failed\. Trying again\.$/);
+    expect((await stored()).state.nextRunAt).toBeGreaterThan(Date.now() - 1_000);
     state.down = false;
     await expect.poll(async () => (await stored()).enabled).toBe(false);
     expect(await stored()).toMatchObject({ state: { lastStatus: 'sent', lastSessionId: SESSION } });
