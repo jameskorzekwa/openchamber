@@ -162,7 +162,7 @@ export const SessionErrorNotice: React.FC<SessionErrorNoticeProps> = ({ sessionI
             : recovery.status === 'awaiting-owner' ? 'Claude sign-in required'
               : 'Claude recovery status unavailable'}</span>
         {recovery.repairSessionID ? (
-          <Button variant="link" size="xs" onClick={() => { void openSession(recovery.repairSessionID ?? '', { directory }); }}>
+          <Button variant="link" size="xs" onClick={() => { void openSession(recovery.repairSessionID ?? ''); }}>
             Open repair session
           </Button>
         ) : null}
