@@ -1,5 +1,6 @@
 import React from 'react';
 import { isChatActionUnavailable } from '@/components/connection/connectionRecovery';
+import { isClaudeRecoveryHeld, readClaudeRecovery } from '@/lib/claudeRecovery';
 import type { useI18n } from '@/lib/i18n';
 import type { useComposerSessionScope } from './useComposerSessionScope';
 import type { useComposerSessionLifecycle } from './useComposerSessionLifecycle';
@@ -183,6 +184,12 @@ export function useComposerSubmission({
         if (input === 'read') {
             void handleSubmitRef.current({ ...options, startedInDraft: draftKey });
             return;
+        }
+        if (currentSessionId && !isBtwActive && inputMode === 'normal') {
+            if (isClaudeRecoveryHeld(await readClaudeRecovery(currentSessionId))) {
+                if (!options?.queuedOnly) void handleQueueMessageRef.current(draftKey);
+                return;
+            }
         }
         const attachmentsWerePending = await waitForPendingAttachments();
         if (isChatActionUnavailable() || (pendingQueueItem && !pendingQueueItem.isCurrent())) return;

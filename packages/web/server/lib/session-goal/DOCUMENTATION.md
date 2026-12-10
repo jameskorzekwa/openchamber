@@ -15,6 +15,11 @@ the UI owns arming goals and presenting their state.
 
 ## Invariants
 
+- With the optional Claude recovery companion enabled, an affected failed
+  turn remains active but quiescent until the controller's verified
+  continuation; the goal runtime does not spend retries or send a nudge.
+  Without the capability, normal error settlement is unchanged.
+
 - Goal writes re-read OpenChamber's metadata and check the logical goal id so a
   replacement or clear during a tick drops the stale write. Metadata updates
   preserve neighbouring feature payloads.
