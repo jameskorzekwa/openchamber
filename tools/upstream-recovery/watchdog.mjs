@@ -1,6 +1,6 @@
-// bee2 ticks daily at 08:00 UTC and this watchdog runs daily at 10:00 UTC, so a
-// missed tick is at least 26 hours old when checked.
-export const STALE_AFTER_MS = 25 * 60 * 60_000;
+// bee2 ticks hourly and this watchdog runs every 3 hours, so a heartbeat older
+// than 3 hours means at least two ticks in a row failed or never ran.
+export const STALE_AFTER_MS = 3 * 60 * 60_000;
 
 export function attentionReason(body, now = Date.now()) {
   if (!body) return 'bee2 recovery heartbeat is missing.';
@@ -13,7 +13,9 @@ export function attentionReason(body, now = Date.now()) {
       return 'bee2 recovery heartbeat is stale or its clock is invalid.';
     }
     if (summary.error) return summary.error;
-    return summary.jobs.filter((job) => ['owner-blocked', 'awaiting-owner-approval'].includes(job.phase))
+    // A blocked job is first handled by its escalation session on bee2. It
+    // reaches this alert only while it stays blocked.
+    return summary.jobs.filter((job) => job.phase === 'blocked')
       .map((job) => `${job.tag}: ${job.phase}. ${job.pr || ''} ${job.reason || ''}`).join('\n');
   } catch {
     return 'bee2 recovery heartbeat is malformed.';
@@ -28,7 +30,7 @@ export async function watchdog(github, repo, now = Date.now()) {
     && ['jameskorzekwa', 'github-actions[bot]'].includes(issue.user?.login));
   const reason = attentionReason(monitor?.body, now);
   if (reason) {
-    const body = `${reason}\n\nMonitor: ${monitor?.html_url || 'not published'}\n\n@jameskorzekwa Every integration requires explicit owner approval. Inspect the recovery PR or bee2 session before proceeding.`;
+    const body = `${reason}\n\nMonitor: ${monitor?.html_url || 'not published'}\n\n@jameskorzekwa Automatic recovery is stuck and its escalation session on bee2 has not cleared it. Start an agent session on this issue; nothing here waits for an approval.`;
     if (!alert) await github.rest.issues.create({ ...repo, title: 'Upstream recovery needs attention', body });
     else if (alert.body !== body || alert.state === 'closed') {
       await github.rest.issues.update({ ...repo, issue_number: alert.number, body, state: 'open' });
