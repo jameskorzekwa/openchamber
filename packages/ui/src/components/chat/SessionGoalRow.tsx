@@ -12,6 +12,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useI18n } from '@/lib/i18n';
 import { Spinner } from '@/components/ui/spinner';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
+import { useClaudeRecovery } from '@/hooks/useClaudeRecovery';
+import { isClaudeRecoveryHeld } from '@/lib/claudeRecovery';
 
 interface SessionGoalRowProps {
   sessionId: string | null;
@@ -21,11 +23,12 @@ interface SessionGoalRowProps {
 export const SessionGoalRow: React.FC<SessionGoalRowProps> = React.memo(({ sessionId, directory }) => {
   const { t } = useI18n();
   const { goal, enabled } = useSessionGoal(sessionId ?? '', directory);
+  const recovering = isClaudeRecoveryHeld(useClaudeRecovery(sessionId));
   const objectiveContent = useGoalObjectiveContent(sessionId ?? '', goal);
   const sessionStatus = useSessionStatus(sessionId ?? '', directory);
   const archived = useGlobalSessionsStore((state) => Boolean(sessionId && state.entityById.get(sessionId)?.time?.archived !== undefined));
   const [busy, setBusy] = React.useState(false);
-  const evaluating = Boolean(sessionId && !archived && enabled && goal?.status === 'active' && (!sessionStatus || sessionStatus.type === 'idle'));
+  const evaluating = Boolean(!recovering && sessionId && !archived && enabled && goal?.status === 'active' && (!sessionStatus || sessionStatus.type === 'idle'));
   const waitingForSubagents = useGlobalSessionStatusStore((state) => evaluating && hasActiveSubagent(sessionId ?? '', state.activeSessionIds));
 
   const handleToggleStatus = React.useCallback(async (nextStatus: 'active' | 'paused') => {
@@ -70,7 +73,9 @@ export const SessionGoalRow: React.FC<SessionGoalRowProps> = React.memo(({ sessi
       <span dir="auto" className={`${paused || evaluating ? 'min-w-6' : 'min-w-0'} flex-1 truncate oc-ui-start-align typography-meta text-foreground`} title={objectiveContent ?? undefined}>
         {objectiveContent || t('chat.goal.dialog.titleManage')}
       </span>
-      {evaluating ? (
+      {recovering ? (
+        <span className="typography-meta text-muted-foreground">Claude login being repaired</span>
+      ) : evaluating ? (
         <span className="flex min-w-0 items-center gap-1 typography-meta text-muted-foreground">
           <Spinner className="h-3 w-3 shrink-0" aria-hidden="true" />
           <span className="truncate" title={waitingLabel}>{waitingLabel}</span>

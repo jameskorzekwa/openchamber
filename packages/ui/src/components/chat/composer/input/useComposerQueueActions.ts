@@ -17,6 +17,7 @@ import type { useComposerLargePasteState } from './useComposerLargePasteState';
 import type { MobileComposerShell } from '../state/useMobileComposerShell';
 import { beginPreparation, type ComposerSendHandlers } from './composerSendHandlers';
 import React from 'react';
+import { isClaudeRecoveryHeld, readClaudeRecovery } from '@/lib/claudeRecovery';
 import { useUIStore } from '@/stores/useUIStore';
 import { useMessageQueueStore, type QueuedContextPart, type QueuedMessage, type QueuedMessageGoal } from '@/stores/messageQueueStore';
 import { withOriginalAttachment } from '@/stores/messageQueueAttachments';
@@ -326,7 +327,11 @@ export function useComposerQueueActions({
             useSelectionStore.getState().settleSessionAgentPick(queueSessionId, currentAgentName);
         }
         if (inputMode !== 'shell') settleModelPick();
-        void resumeAfterQueue().catch(console.warn);
+        if (queueSessionId) {
+            if (!isClaudeRecoveryHeld(await readClaudeRecovery(queueSessionId))) void resumeAfterQueue().catch(console.warn);
+        } else {
+            void resumeAfterQueue().catch(console.warn);
+        }
         recordLinkedReferences(queueSessionId, queueTarget.directory, linkedToQueue);
         if (currentSessionId) actionsNote?.commit(currentSessionId);
     }, [getCurrentInputSnapshot, currentSessionId, messageQueueTarget, inputMode, hasDrafts, guestCommands, attachmentsToSend, sanitizeAttachmentsForSend, prepareReadOnSendMentions, extractInlineFileMentions, mentionableAgents, availableSkills, consumePendingSyntheticParts, mailboxTarget, inlineDraftTarget, consumeDrafts, linkedReferences, clearAttachedFiles, chatDraftIdentity, setLinkedReferencesFor, updateLinkedReferencesFor, isMobile, isMobileCommentOpen, addToQueue, currentProviderId, currentModelId, selection.currentModelMetadata?.modalities?.input, currentAgentName, currentVariant, t, readSessionMentionsBeforeSend, sessionMentionsIn, referenceLinksIn, restoreDraft, clearDraft, waitForPendingAttachments, largeTextPasteOffer, projectActionsRef, handleSubmitRef, sendHeldByMissingFolderRef, composerRef, holdSend, setOpenSharedPageKey]);
