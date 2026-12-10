@@ -48,15 +48,17 @@ export function prepareAttempt(job, now, maxRunMs) {
   job.phase = 'dispatching';
 }
 
-// The daily tick is the backoff: a tick admits at most one attempt, so a
-// failure detected today is repaired today and the attempt cap spans days.
+// A tick admits at most one attempt, and a repair attempt starts no sooner
+// than its predecessor's deadline, so the attempt cap spans hours and a short
+// provider outage cannot exhaust it. An exhausted job is `blocked`, which the
+// reconciler escalates to an agent session; no state waits for the owner.
 export function retry(job, reason, maxAttempts) {
   job.reason = reason;
-  job.phase = job.attempts >= maxAttempts ? 'owner-blocked' : 'retry';
+  job.phase = job.attempts >= maxAttempts ? 'blocked' : 'retry';
 }
 
 // A successful session is not evidence of a successful recovery. Only GitHub
-// checks for the current PR head can move a job to owner review.
+// checks for the current PR head can make a job eligible for integration.
 export function checkPhase(checks) {
   if (!checks.length) return 'pending';
   if (checks.some((check) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STALE'].includes(check.conclusion || check.state))) return 'failed';
@@ -76,11 +78,64 @@ async function dispatchAttempt(job, ports, maxAttempts) {
   } catch (error) {
     job.dispatchFailures = (job.dispatchFailures || 0) + 1;
     if (job.dispatchFailures >= maxAttempts) {
-      job.phase = 'owner-blocked';
-      job.reason = 'Worker admission failed repeatedly. Inspect its persisted session before retrying.';
+      job.phase = 'blocked';
+      job.reason = 'Worker admission failed repeatedly.';
     }
     throw error;
   }
+}
+
+// Promotes the verified green head to the maintained branch. The phase is
+// persisted first: if the push outcome is lost, the next tick either finds
+// upstream integrated or repeats the same leased push.
+async function integrate(job, pr, ports, now) {
+  job.pr = pr.url;
+  job.head = pr.headRefOid;
+  job.phase = 'integrating';
+  job.reason = 'Checks passed for the verified head. Promoting it to j2k/current.';
+  await ports.persist();
+  await ports.integrate(job, pr);
+  job.phase = 'integrated';
+  job.integratedAt = now;
+  job.reason = 'Checks passed; integrated automatically.';
+}
+
+export const ESCALATION_RETRY_MS = 24 * 60 * 60_000;
+export const MAX_ESCALATIONS = 3;
+
+// One agent session per stuck subject (a blocked recovery or a failed
+// release), with authority to finish the work. Caller-assigned IDs are
+// persisted before admission and its deadline timer is registered first, as
+// for a worker. A subject still stuck a day later is escalated again, at most
+// MAX_ESCALATIONS times; after that only the GitHub watchdog alert remains.
+export async function escalate(state, subject, ports, { now, maxRunMs }) {
+  state.escalations ??= [];
+  let entry = state.escalations.find((item) => item.key === subject.key);
+  if (!entry) {
+    entry = { ...subject, attempts: 0, phase: 'due' };
+    state.escalations.push(entry);
+  }
+  Object.assign(entry, subject);
+  if (entry.phase !== 'dispatching') {
+    const waiting = entry.phase !== 'due' && now - entry.startedAt < ESCALATION_RETRY_MS;
+    if (waiting || entry.attempts >= MAX_ESCALATIONS) return entry;
+    if (entry.sessionID && await ports.active(entry.sessionID)) return entry;
+    entry.attempts += 1;
+    entry.sessionID = `ses_${randomBytes(16).toString('hex')}`;
+    entry.messageID = `msg_${randomBytes(16).toString('hex')}`;
+    entry.startedAt = now;
+    entry.deadlineAt = now + maxRunMs;
+    entry.phase = 'dispatching';
+    await ports.persist();
+  } else if (now >= entry.deadlineAt) {
+    // Never admitted late; the next escalation is due a day after this one.
+    entry.phase = 'expired';
+    return entry;
+  }
+  await ports.registerDeadline(entry);
+  await ports.escalate(entry);
+  entry.phase = 'admitted';
+  return entry;
 }
 
 export async function advanceJob(job, ports, options) {
@@ -89,8 +144,8 @@ export async function advanceJob(job, ports, options) {
   const active = job.sessionID && await ports.active(job.sessionID);
   if (active) {
     if (now - job.startedAt > maxRunMs) {
-      job.phase = 'owner-blocked';
-      job.reason = 'Worker exceeded its time budget. Interrupt requested; inspect the session before resuming.';
+      job.phase = 'blocked';
+      job.reason = 'Worker exceeded its time budget and was interrupted.';
       await ports.persist();
       await ports.stop(job.sessionID);
     }
@@ -98,17 +153,25 @@ export async function advanceJob(job, ports, options) {
   }
   const pr = await ports.pullRequest(job);
   if (pr?.state === 'MERGED') {
-    job.phase = 'owner-blocked';
+    job.phase = 'blocked';
     job.reason = 'PR merged, but upstream ancestry is not yet present in the maintained branch. Inspect integration.';
     job.pr = pr.url;
     return;
   }
   if (pr?.state === 'CLOSED') {
-    job.phase = 'owner-blocked';
-    job.reason = 'Recovery PR closed without integration. Owner decision required.';
+    job.phase = 'blocked';
+    job.reason = 'Recovery PR was closed without integration.';
     return;
   }
-  if (job.phase === 'owner-blocked' || job.phase === 'integrated') return;
+  if (job.phase === 'integrated') return;
+  if (job.phase === 'blocked') {
+    // Whatever unblocks the candidate (the escalation session included), a
+    // green verified head is integrated without further ceremony.
+    if (pr && checkPhase(pr.statusCheckRollup || []) === 'passed' && await ports.verifyHead(job, pr)) {
+      await integrate(job, pr, ports, now);
+    }
+    return;
+  }
   if (job.phase === 'dispatching') {
     // Recover ambiguous admission before the existing failed PR can schedule
     // another attempt and replace the persisted session/message identity.
@@ -126,29 +189,29 @@ export async function advanceJob(job, ports, options) {
     job.head = pr.headRefOid;
     const result = checkPhase(pr.statusCheckRollup || []);
     if (result === 'passed') {
-      if (!await ports.verifyHead(job, pr)) {
-        job.phase = 'owner-blocked';
-        job.reason = 'PR head ancestry or maintained source identity differs from the recovery contract. Inspect before approval.';
+      if (await ports.verifyHead(job, pr)) {
+        await integrate(job, pr, ports, now);
         return;
       }
-      job.phase = 'awaiting-owner-approval';
-      job.reason = 'Checks passed for the recorded head. Explicit owner approval is required to integrate.';
-      return;
-    }
-    if (result === 'pending') {
+      // A green head that lacks the upstream commit, or a maintained branch
+      // that moved, is repaired by a worker like any other failed candidate.
+      const reason = 'Green PR head lacks the upstream commit or the maintained source moved. Repair the recovery branch.';
+      if (job.phase === 'retry') job.reason = reason;
+      else retry(job, reason, maxAttempts);
+    } else if (result === 'pending') {
       job.phase = 'validating';
       job.validationStartedAt ??= now;
       if (now - job.validationStartedAt > maxRunMs) {
-        job.phase = 'owner-blocked';
+        job.phase = 'blocked';
         job.reason = 'CI is missing or has not completed within the time budget. Inspect the linked PR.';
       }
       return;
-    }
-    if (job.phase !== 'retry') retry(job, 'Recovery PR checks failed', maxAttempts);
+    } else if (job.phase !== 'retry') retry(job, 'Recovery PR checks failed', maxAttempts);
   } else if (job.phase === 'running' && now - job.startedAt > 60_000) {
     retry(job, 'Worker stopped without a recovery PR', maxAttempts);
   }
   if (job.phase === 'retry') {
+    if (job.attempts > 0 && now < job.deadlineAt) return;
     prepareAttempt(job, now, maxRunMs);
     await ports.persist();
   }
