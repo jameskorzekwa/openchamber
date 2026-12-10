@@ -88,6 +88,11 @@ export const verifyBundledServer = ({ resources, executable, opencodeVersion, sk
     arch: 'arm64',
     version: opencodeVersion,
     runtime: skipCliExecution ? undefined : executable,
+    // Trusted signing verification executes no candidate code. The bundled
+    // process probe is candidate code too; run from the read-only DMG mount
+    // it failed the v2.9.1 release ("could not identify a same-user
+    // process"). Jobs that do execute the candidate still run it.
+    executeProbe: !skipCliExecution,
   });
 };
 
