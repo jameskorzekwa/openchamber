@@ -1,4 +1,5 @@
 import React from 'react';
+import { isClaudeRecoveryHeld, readClaudeRecovery } from '@/lib/claudeRecovery';
 import type { useI18n } from '@/lib/i18n';
 import type { useComposerSessionScope } from './useComposerSessionScope';
 import type { useComposerSessionLifecycle } from './useComposerSessionLifecycle';
@@ -163,6 +164,12 @@ export function useComposerSubmission({
         if (options?.startedInDraft !== undefined && options.startedInDraft !== draftKey) return;
         if (largeTextPasteOffer && !options?.queuedOnly) return;
         const pendingQueueItem = options?.pendingQueueItem;
+        if (currentSessionId && !isBtwActive && inputMode === 'normal') {
+            if (isClaudeRecoveryHeld(await readClaudeRecovery(currentSessionId))) {
+                if (!options?.queuedOnly) void handleQueueMessageRef.current(draftKey);
+                return;
+            }
+        }
         const resumed = { ...options, startedInDraft: draftKey };
         const attachmentsWerePending = await waitForPendingAttachments();
         if (pendingQueueItem && !pendingQueueItem.isCurrent()) return;

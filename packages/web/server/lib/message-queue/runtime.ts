@@ -9,6 +9,7 @@ import type { ScheduledTaskProvenance, createExistingSessionTasks } from '../sch
 import type { ScheduledTaskInput, ScheduledTaskStatus } from '../projects/contracts.js';
 import type { RoutingModelRef } from '../routing/contracts.js';
 import { createMessageId } from '../dispatch-results/runtime.js';
+import { recoveryHolds } from '../claude-recovery/status.js';
 import { assertPromptResponse } from '../opencode/prompt-response.js';
 import { unwrapOpenCodeResponse } from '../opencode/response-envelope.js';
 import { attachmentHint } from '../routing/runtime.js';
@@ -87,6 +88,7 @@ export interface MessageQueueOptions {
   resolveAutoSelection?: ReturnType<typeof createRoutingRuntime>['resolveAutoSelection'] | null;
   persistSessionGoal?: Parameters<typeof createSessionGoal>[0]['persistSessionGoal'];
   isDeliveryHeld?: (sessionId: string) => boolean;
+  isRecoveryHeld?: (sessionId: string) => boolean;
   deliveryHoldReady?: Promise<unknown>;
   dataDir: string;
   fetchImpl?: typeof fetch;
@@ -310,6 +312,7 @@ export function createMessageQueueRuntime({
   resolveAutoSelection = null,
   persistSessionGoal = null,
   isDeliveryHeld = () => false,
+  isRecoveryHeld = recoveryHolds,
   deliveryHoldReady = Promise.resolve(),
   dataDir,
   fetchImpl = fetch,
@@ -663,6 +666,10 @@ export function createMessageQueueRuntime({
     if (stopped) return;
     const queue = queues.get(sessionId);
     if (!queue || queue.items.length === 0 || sending.has(sessionId) || isDeliveryHeld(sessionId)) return;
+    if (isRecoveryHeld(sessionId)) {
+      armDispatch(sessionId, 3_000);
+      return;
+    }
 
     const abortHoldUntil = (abortedAt.get(sessionId) ?? 0) + abortHoldMs;
     if (abortHoldUntil > now()) {
@@ -696,6 +703,7 @@ export function createMessageQueueRuntime({
     const current = queues.get(sessionId);
     const item = current?.items[0];
     if (!current || !item || item.id !== head.id || sending.has(sessionId)) return;
+    if (isRecoveryHeld(sessionId)) return armDispatch(sessionId, 3_000);
 
     sending.set(sessionId, item.id);
     broadcast(sessionId);
@@ -708,6 +716,11 @@ export function createMessageQueueRuntime({
           sending.delete(sessionId);
           return dropScheduledItem(sessionId, item, failureMessage(error));
         }
+      }
+      if (isRecoveryHeld(sessionId)) {
+        sending.delete(sessionId);
+        broadcast(sessionId);
+        return armDispatch(sessionId, 3_000);
       }
       await sendItem(sessionId, current.directory, item);
       const after = queues.get(sessionId);
@@ -811,6 +824,7 @@ export function createMessageQueueRuntime({
   const take = async (sessionIdInput: string | undefined, itemId: string | undefined) => {
     const sessionId = requireSessionId(sessionIdInput);
     await load();
+    if (isRecoveryHeld(sessionId)) throw httpError('Claude login is being repaired; queued input will wait', 409);
     if (sending.get(sessionId) === itemId) throw httpError('message is being sent', 409);
     const queue = queues.get(sessionId);
     const item = queue?.items.find((entry) => entry.id === itemId);
@@ -823,6 +837,7 @@ export function createMessageQueueRuntime({
   const takeAll = async (sessionIdInput: string | undefined) => {
     const sessionId = requireSessionId(sessionIdInput);
     await load();
+    if (isRecoveryHeld(sessionId)) throw httpError('Claude login is being repaired; queued input will wait', 409);
     const queue = queues.get(sessionId);
     if (!queue) return { revision, session: sessionSnapshot(sessionId), items: [] };
     const sendingId = sending.get(sessionId) ?? null;

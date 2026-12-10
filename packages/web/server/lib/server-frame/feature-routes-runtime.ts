@@ -6,6 +6,7 @@ import { createExtensionQuotaProviders } from '../quota/extension-quotas.js';
 import { registerSmallModelRoutes } from '../small-model/routes.js';
 import { registerWalkthroughRoutes } from '../walkthrough/routes.js';
 import { registerSessionGoalRoutes } from '../session-goal/routes.js';
+import { registerClaudeRecoveryRoutes } from '../claude-recovery/routes.js';
 import { registerSessionWarmingRoutes } from '../session-warming/routes.js';
 import { registerSessionTodosRoutes } from '../session-todos/routes.js';
 import { registerUsageHistoryRoutes } from '../usage-history/routes.js';
@@ -446,6 +447,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
     registerQuotaRoutes(app, { getQuotaProviders });
     registerSmallModelRoutes(app, { getSmallModelService });
     registerSessionGoalRoutes(app);
+    registerClaudeRecoveryRoutes(app);
     const gitBinary = resolveGitBinaryForSpawn();
     const sourceControlAuthStore = createSourceControlAuthStore({
       filePath: path.join(openchamberDataDir, 'source-control-auth.json'),

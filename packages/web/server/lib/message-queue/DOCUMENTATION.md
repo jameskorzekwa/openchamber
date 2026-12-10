@@ -11,6 +11,11 @@ UI-side queue and foreground auto-send hook.
 
 ## Invariants
 
+- With a Claude recovery hold, new input remains in the persisted queue.
+  Automatic delivery rechecks the hold without running any prompt preparation;
+  explicit take routes refuse while held. Without the optional capability,
+  existing dispatch behavior is unchanged.
+
 - Raw JSON from client bodies, the queue file, OpenCode responses and hub
   events is read only in the boundary readers (`asNonEmptyString`, `asText`,
   `asRecord`, `asList`, `asCount`, `parse*`); everything below them branches on

@@ -12,6 +12,9 @@ import { useDirectoryStore, useSessionStatus, useSessionStatusSnapshotReady } fr
 import { refetchSessionMessages } from '@/sync/session-actions';
 import { LongErrorText } from './LongErrorText';
 import { findRecordedTurnError, readLastMessageState, scheduleUnansweredRechecks, type LastMessageState } from './sessionErrorNoticeState';
+import { useClaudeRecovery } from '@/hooks/useClaudeRecovery';
+import { isClaudeRecoveryHeld } from '@/lib/claudeRecovery';
+import { openSession } from '@/lib/router/openSessionFromRoute';
 
 interface SessionErrorNoticeProps {
   sessionId: string;
@@ -107,6 +110,7 @@ const useLastMessageState = (sessionId: string, directory?: string): LastMessage
 };
 
 export const SessionErrorNotice: React.FC<SessionErrorNoticeProps> = ({ sessionId, directory }) => {
+  const recovery = useClaudeRecovery(sessionId);
   const { t } = useI18n();
   const diagnosticDialogAvailable = React.useContext(DiagnosticDialogAvailableContext);
   const latestError = useLatestSessionError(sessionId);
@@ -150,6 +154,21 @@ export const SessionErrorNotice: React.FC<SessionErrorNoticeProps> = ({ sessionI
   }, [unansweredKey, sessionId]);
   const unanswered = unansweredKey !== null && verifiedKey === unansweredKey;
 
+  if (isClaudeRecoveryHeld(recovery)) return (
+    <div className="chat-message-column">
+      <div role="status" className="mt-2 max-w-full rounded-lg border border-edge px-3 py-2 typography-meta">
+        <span>{recovery.status === 'repairing' ? 'Claude login being repaired'
+          : recovery.status === 'review' ? 'Claude session needs manual review'
+            : recovery.status === 'awaiting-owner' ? 'Claude sign-in required'
+              : 'Claude recovery status unavailable'}</span>
+        {recovery.repairSessionID ? (
+          <Button variant="link" size="xs" onClick={() => { void openSession(recovery.repairSessionID ?? '', { directory }); }}>
+            Open repair session
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
   if (!reportedError && !storedFailureApplies && !unanswered) return null;
 
   let title: string;
