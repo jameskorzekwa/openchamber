@@ -60,7 +60,8 @@ const nativeFiles = (dir, manifest) => {
   ];
 };
 
-export const verifyOpenCodeServer = (dir, { platform, arch, version, runtime }) => {
+// `executeProbe: false` checks the macOS process probe's presence and architecture without running it.
+export const verifyOpenCodeServer = (dir, { platform, arch, version, runtime, executeProbe = true }) => {
   const entry = path.join(dir, OPENCODE_SERVER_ENTRY);
   if (!fs.existsSync(entry)) throw new Error(`Bundled OpenCode server not found: ${entry}`);
   const manifestPath = path.join(dir, 'assets', 'manifest.json');
@@ -83,7 +84,7 @@ export const verifyOpenCodeServer = (dir, { platform, arch, version, runtime }) 
     const probe = path.join(dir, MACOS_PROCESS_PROBE);
     fs.accessSync(probe, fs.constants.X_OK);
     if (readBinaryArchitecture(probe, platform) !== arch) throw new Error(`OpenCode process probe has the wrong architecture: ${probe}`);
-    if (process.platform === platform && process.arch === arch) {
+    if (executeProbe && process.platform === platform && process.arch === arch) {
       const result = spawnSync(probe, ['identity', String(process.pid)], { encoding: 'utf8', env: {}, timeout: 3000 });
       if (result.status !== 0 || !/^L[a-f0-9-]{36}:\d+:\d+\n$/i.test(result.stdout)) {
         throw new Error(`OpenCode process probe could not identify a same-user process: ${probe}`);
