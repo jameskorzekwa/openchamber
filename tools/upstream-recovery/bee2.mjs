@@ -275,7 +275,10 @@ export function retireJob(root, job, run = command) {
 // for it and for older releases are moot.
 export function closeSyncIssues(run = command) {
   const issues = JSON.parse(run('gh', ['issue', 'list', '--repo', GH_REPOSITORY, '--state', 'open', '--limit', '100',
-    '--search', 'in:title "Upstream recovery: j2k/v"', '--json', 'number,title']));
+    // GitHub search does not match the punctuated phrase "Upstream recovery:
+    // j2k/v" (it returned nothing for ten open issues); the exact title test
+    // below does the narrowing.
+    '--search', 'in:title "Upstream recovery"', '--json', 'number,title']));
   for (const { number, title } of issues) {
     if (!/^Upstream recovery: j2k\/v\d+\.\d+\.\d+$/.test(title)) continue;
     run('gh', ['issue', 'close', `${number}`, '--repo', GH_REPOSITORY, '--comment',
