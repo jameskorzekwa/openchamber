@@ -17,7 +17,8 @@ const messageID = (x: unknown): x is string => typeof x === 'string' && /^msg_[A
 const incidentID = (x: unknown): x is string => typeof x === 'string' && /^inc_[a-f0-9]+$/.test(x);
 const record = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x);
 const statuses = new Set(['repairing', 'awaiting-owner', 'review', 'continued']);
-const root = () => process.env.OPENCHAMBER_CLAUDE_RECOVERY_DIR ?? '';
+const root = () => process.env.OPENCHAMBER_CLAUDE_RECOVERY_DIR
+  ?? (process.env.XDG_STATE_HOME ? path.join(process.env.XDG_STATE_HOME, 'claude-auth-recovery') : '');
 type Envelope = { schema?: unknown; enabled?: unknown; sessions?: unknown; incidentID?: unknown };
 const read = (file: string): Envelope | null => {
   const value: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));

@@ -4,12 +4,32 @@ import os from 'node:os';
 import path from 'node:path';
 import { recoveryHolds, recoveryStatus } from './status.js';
 const original = process.env.OPENCHAMBER_CLAUDE_RECOVERY_DIR;
+const originalStateHome = process.env.XDG_STATE_HOME;
 afterEach(() => { if (original === undefined) delete process.env.OPENCHAMBER_CLAUDE_RECOVERY_DIR;
-  else process.env.OPENCHAMBER_CLAUDE_RECOVERY_DIR = original; });
+  else process.env.OPENCHAMBER_CLAUDE_RECOVERY_DIR = original;
+  if (originalStateHome === undefined) delete process.env.XDG_STATE_HOME;
+  else process.env.XDG_STATE_HOME = originalStateHome; });
 test('default off reproduces no status or hold', () => {
   delete process.env.OPENCHAMBER_CLAUDE_RECOVERY_DIR;
+  process.env.XDG_STATE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-claude-empty-'));
   expect(recoveryStatus('ses_test123')).toBeNull();
   expect(recoveryHolds('ses_test123')).toBe(false);
+});
+test('fixed state directory activates only with an enabled controller capability', () => {
+  delete process.env.OPENCHAMBER_CLAUDE_RECOVERY_DIR;
+  const stateHome = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-claude-state-'));
+  process.env.XDG_STATE_HOME = stateHome;
+  const dir = path.join(stateHome, 'claude-auth-recovery');
+  fs.mkdirSync(path.join(dir, 'holds'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'holds/ses_test123.json'), '{}');
+  fs.writeFileSync(path.join(dir, 'public.json'), JSON.stringify({ schema: 1, enabled: true, incidentID: 'inc_123abc',
+    sessions: [{ sessionID: 'ses_test123', status: 'repairing', repairSessionID: 'ses_repair123' }] }));
+  expect(recoveryStatus('ses_test123')).toBeNull();
+  fs.writeFileSync(path.join(dir, 'capability.json'), JSON.stringify({ schema: 1, enabled: false }));
+  expect(recoveryHolds('ses_test123')).toBe(false);
+  fs.writeFileSync(path.join(dir, 'capability.json'), JSON.stringify({ schema: 1, enabled: true }));
+  expect(recoveryStatus('ses_test123')).toEqual({ status: 'repairing', repairSessionID: 'ses_repair123', receipt: null });
+  expect(recoveryHolds('ses_test123')).toBe(true);
 });
 test('atomic snapshot requires enabled capability; stale off record is ignored', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-claude-'));
