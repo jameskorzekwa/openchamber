@@ -227,6 +227,8 @@ export const RELEASE_DISPATCH_GRACE_MS = 30 * 60_000;
 // Validate jobs time out after 60 minutes; 6 hours also allows for runner
 // queueing. A run still unfinished after that needs attention.
 export const VALIDATION_PENDING_LIMIT_MS = 6 * 60 * 60_000;
+// Release runs finished in 40 to 50 minutes in November 2026.
+export const RELEASE_RUNNING_LIMIT_MS = 3 * 60 * 60_000;
 const UNFINISHED = ['queued', 'in_progress', 'waiting', 'requested', 'pending'];
 const newestFirst = (runs) => [...runs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
@@ -237,6 +239,12 @@ export function releasePhase(sha, { releases = [], validations = [] }, now) {
   const release = newestFirst(releases).find((run) => run.headSha === sha && run.conclusion !== 'skipped');
   if (release) {
     if (release.status === 'completed' && release.conclusion === 'success') return { phase: 'released', url: release.url };
+    // A release takes about 45 minutes, so an hourly tick often lands inside
+    // one. A running release is progress, not a fault, until it overruns.
+    const age = now - Date.parse(release.createdAt);
+    if (UNFINISHED.includes(release.status) && age >= 0 && age <= RELEASE_RUNNING_LIMIT_MS) {
+      return { phase: 'releasing', url: release.url, reason: `Not released yet: J2K Release is ${release.status} for ${sha}.` };
+    }
     return { phase: 'attention', url: release.url, error: `Upstream integrated, release requires attention: ${release.url}` };
   }
   const missing = 'Upstream integrated, release requires attention: no release run for current SHA';
