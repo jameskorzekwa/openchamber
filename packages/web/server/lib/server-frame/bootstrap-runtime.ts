@@ -306,7 +306,6 @@ export const createBootstrapRuntime = (dependencies: BootstrapDependencies) => {
       fetchFreeZenModels,
       desktopUpdater,
       getOpenCodeCompatibility,
-      gracefulShutdown,
       isHubCaller,
       selfUpdate,
     });

@@ -1,4 +1,6 @@
 import React from 'react';
+import { ArrowsMerge } from '@/components/icons/ArrowsMerge';
+import { resolveProjectActionIconName } from '@/lib/projectActions';
 import { useSettingsRuntimeContext } from '@/hooks/useSettingsRuntimeContext';
 import {
   Command,
