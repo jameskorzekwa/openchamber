@@ -20,6 +20,7 @@ const afterPack = require(afterPackPath);
 const { writeAppUpdateConfig } = afterPack;
 const { Arch } = require('electron-builder');
 const { deriveExecutableUuid } = require('./macos-executable-uuid.cjs');
+const { speechAddonPaths } = require('./speech-native-packages.cjs');
 
 const writeConfig = ({ platform, j2kBuild }) => {
   const resourcesPath = fs.mkdtempSync(path.join(os.tmpdir(), 'openchamber-after-pack-'));
@@ -60,6 +61,7 @@ const packagedFixture = (t) => {
       .flatMap((name) => [`${web}/build/server/lib/git/${name}.js`, `${web}/build/server/lib/git/${name}-runtime.js`]),
     `${web}/build/server/built-in-extensions/registry.json`,
     'node_modules/piper-phonemize-node/espeak-ng-data/phontab',
+    ...speechAddonPaths({ platform: 'darwin', arch: 'x64' }),
   ];
   const header = { files: {} };
   for (const file of [...packed, ...unpacked]) {
@@ -93,11 +95,15 @@ const packagedFixture = (t) => {
   fs.mkdirSync(path.dirname(executablePath), { recursive: true });
   const executable = Buffer.alloc(56);
   executable.writeUInt32LE(0xfeedfacf, 0);
+  executable.writeUInt32LE(0x01000007, 4);
   executable.writeUInt32LE(1, 16);
   executable.writeUInt32LE(24, 20);
   executable.writeUInt32LE(0x1b, 32);
   executable.writeUInt32LE(24, 36);
   fs.writeFileSync(executablePath, executable);
+  for (const addon of speechAddonPaths({ platform: 'darwin', arch: 'x64' })) {
+    fs.writeFileSync(path.join(resourcesPath, 'app.asar.unpacked', addon), executable);
+  }
   return {
     context: { appOutDir, packager: { appInfo }, electronPlatformName: 'darwin', arch: Arch.x64 },
     resourcesPath,
@@ -107,7 +113,7 @@ const packagedFixture = (t) => {
 };
 
 for (const j2kBuild of [false, true]) {
-  test(`after-pack writes the ${j2kBuild ? 'J2K' : 'upstream'} feed into a validated macOS package`, (t) => {
+  test(`after-pack writes the ${j2kBuild ? 'J2K' : 'upstream'} feed into a validated macOS package`, async (t) => {
     const previous = process.env.OPENCHAMBER_J2K_DESKTOP_BUILD;
     process.env.OPENCHAMBER_J2K_DESKTOP_BUILD = j2kBuild ? '1' : '0';
     t.after(() => {
@@ -115,7 +121,7 @@ for (const j2kBuild of [false, true]) {
       else process.env.OPENCHAMBER_J2K_DESKTOP_BUILD = previous;
     });
     const { context, resourcesPath, executablePath } = packagedFixture(t);
-    afterPack(context);
+    await afterPack(context);
     assert.deepEqual(
       YAML.parse(fs.readFileSync(path.join(resourcesPath, 'app-update.yml'), 'utf8')),
       j2kBuild ? J2K_MACOS_APP_UPDATE_CONFIG : DEFAULT_APP_UPDATE_CONFIG,
@@ -125,11 +131,11 @@ for (const j2kBuild of [false, true]) {
   });
 }
 
-test('after-pack rejects incomplete contents before changing the executable or writing update configuration', (t) => {
+test('after-pack rejects incomplete contents before changing the executable or writing update configuration', async (t) => {
   const { context, resourcesPath, executablePath, ripgrep } = packagedFixture(t);
   const originalExecutable = fs.readFileSync(executablePath);
   fs.rmSync(ripgrep);
-  assert.throws(() => afterPack(context), /Packaged app contents check failed/);
+  await assert.rejects(afterPack(context), /Packaged app contents check failed/);
   assert.deepEqual(fs.readFileSync(executablePath), originalExecutable);
   assert.equal(fs.existsSync(path.join(resourcesPath, 'app-update.yml')), false);
   assert.equal(fs.existsSync(path.join(resourcesPath, 'Assets.car')), false);

@@ -28,12 +28,19 @@ type AppliedResult =
   | { status: 'timeout' }
   | { status: 'cancelled' }
   | { status: 'failed'; error: string }
-  | { status: 'install-failed'; currentVersion?: string };
+  | { status: 'install-failed'; currentVersion?: string }
+  | { status: 'unchanged'; currentVersion: string };
+type PollFailure = { code: string | undefined } | { thrown: unknown };
+const wasRefused = (failure: PollFailure) => 'thrown' in failure
+  && !(failure.thrown instanceof DOMException && (failure.thrown.name === 'TimeoutError' || failure.thrown.name === 'AbortError'));
+export const reportedUnreachable = (code: string) => (failure: PollFailure) => 'code' in failure && failure.code === code;
+
 interface VerificationOptions {
   fetchUpdate?: typeof runtimeFetch;
   maxWaitMs?: number;
   intervalMs?: number;
   signal?: AbortSignal;
+  wentDownWhen?: (failure: PollFailure) => boolean;
 }
 
 export async function installWebUpdate(fetchUpdate = runtimeFetch): Promise<InstallResult> {
@@ -67,9 +74,10 @@ export async function installWebUpdate(fetchUpdate = runtimeFetch): Promise<Inst
 export async function waitForUpdateApplied(
   target: UpdateTarget,
   previousVersion?: string,
-  { fetchUpdate = runtimeFetch, maxWaitMs = 10 * 60 * 1000, intervalMs = 2000, signal }: VerificationOptions = {},
+  { fetchUpdate = runtimeFetch, maxWaitMs = 10 * 60 * 1000, intervalMs = 2000, signal, wentDownWhen = wasRefused }: VerificationOptions = {},
 ): Promise<AppliedResult> {
   const deadline = Date.now() + maxWaitMs;
+  let wentDown = false;
   while (Date.now() < deadline) {
     if (signal?.aborted) return { status: 'cancelled' };
     const request = requestDeadline(Math.max(1, Math.min(10_000, deadline - Date.now())), signal);
@@ -87,10 +95,14 @@ export async function waitForUpdateApplied(
             ? data.currentVersion === target.version
             : data.available === false || (previousVersion !== undefined && data.currentVersion !== undefined && data.currentVersion !== previousVersion);
           if (applied) return { status: 'applied' };
+          if (wentDown && data.currentVersion !== undefined && data.currentVersion === previousVersion) {
+            return { status: 'unchanged', currentVersion: data.currentVersion };
+          }
         }
       } else {
         const parsed = errorResponse.safeParse(await response.json().catch(() => null));
         if (signal?.aborted) return { status: 'cancelled' };
+        if (wentDownWhen({ code: parsed.success ? parsed.data.code : undefined })) wentDown = true;
         if (parsed.success && parsed.data.code === 'DESKTOP_UPDATE_RESTART_FAILED') {
           return { status: 'failed', error: parsed.data.error };
         }
@@ -103,8 +115,9 @@ export async function waitForUpdateApplied(
           if (health.ok) return { status: 'applied' };
         }
       }
-    } catch {
+    } catch (error) {
       if (signal?.aborted) return { status: 'cancelled' };
+      if (wentDownWhen({ thrown: error })) wentDown = true;
     } finally {
       request.dispose();
     }

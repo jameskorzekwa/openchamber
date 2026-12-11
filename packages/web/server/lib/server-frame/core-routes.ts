@@ -20,7 +20,7 @@ import type { createTunnelAuth } from '../tunnels/tunnel-auth.js';
 import type { createRemoteClientAuthRuntime } from '../client-auth/remote-clients.js';
 import { refusePairingByPolicy, type createClientPairingRuntime } from '../client-auth/pairing.js';
 import type { ClientInput, PairingInput, RedemptionInput } from '../client-auth/contracts.js';
-import type { AccountGrantRedemptionInput, VerifyAccountGrant } from '../client-auth/account-grant.js';
+import type { VerifyAccountGrant } from '../client-auth/account-grant.js';
 import { registerAccountGrantRoutes } from '../client-auth/account-grant-routes.js';
 import { createRedeemRateLimiter } from '../client-auth/redeem-rate-limit.js';
 import { registerPairingRedemptionRoute } from '../client-auth/pairing-redemption-route.js';
