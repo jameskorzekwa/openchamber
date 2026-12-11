@@ -90,7 +90,7 @@ async function withFixtureStrip(run) {
   }
 }
 
-const browserTest = { skip: !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000 };
+const browserTest = { skip: process.env.OPENCHAMBER_SKIP_BROWSER_TESTS === '1' ? 'OPENCHAMBER_SKIP_BROWSER_TESTS=1 (J2K release gates)' : !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000 };
 
 /**
  * Dragging a header tab toward an edge auto-scrolls the strip. The dragged tab
