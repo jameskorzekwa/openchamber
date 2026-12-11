@@ -4206,7 +4206,6 @@ export const dict: LocaleDictionary = {
   'chat.promptHistorySearch.hint': "↑ ↓ om te bladeren · Enter om te laden · Esc om te sluiten",
   'helpDialog.item.searchPromptHistory': "Promptgeschiedenis doorzoeken (chatinvoer)",
 
-};
   'chat.backgroundWork.label': 'Draait op de achtergrond',
 
   'chat.backgroundWork.agentWaiting': 'Agent wacht',

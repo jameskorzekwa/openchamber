@@ -43,11 +43,9 @@ interface BootstrapDependencies {
 }
 
 type BaseRoutesOptions =
-  & Required<Omit<ServerStatusDependencies, 'express' | 'uiAuthController' | 'tunnelAuthController'>>
+  & Required<Omit<ServerStatusDependencies, 'express' | 'uiAuthController' | 'tunnelAuthController' | 'createRestartAttestation' | 'consumeSupervisorTermination'>>
   & Required<Omit<AuthAndAccessDependencies, 'express' | 'uiAuthController' | 'clientRevoker' | 'verifyAccountGrant'>>
   & Pick<AuthAndAccessDependencies, 'clientRevoker' | 'verifyAccountGrant'>
-  & Required<Omit<ServerStatusDependencies, 'express' | 'uiAuthController' | 'tunnelAuthController' | 'createRestartAttestation' | 'consumeSupervisorTermination'>>
-  & Required<Omit<AuthAndAccessDependencies, 'express' | 'uiAuthController'>>
   & Required<Omit<CommonRequestDependencies, 'express'>>
   & Required<Omit<Notifications, 'uiAuthController' | keyof SessionSnapshots>>
   & Required<Omit<OpenChamberRouteDependencies, 'desktopUpdater'>>
@@ -291,7 +289,6 @@ export const createBootstrapRuntime = (dependencies: BootstrapDependencies) => {
       getCachedZenModels,
       desktopUpdater,
       getOpenCodeCompatibility,
-      gracefulShutdown,
       isHubCaller,
       selfUpdate,
     });

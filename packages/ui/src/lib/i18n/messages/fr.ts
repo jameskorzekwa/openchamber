@@ -4211,7 +4211,6 @@ export const dict: LocaleDictionary = {
   'chat.promptHistorySearch.hint': "↑ ↓ pour parcourir · Enter pour charger · Esc pour fermer",
    'helpDialog.item.searchPromptHistory': "Rechercher dans l'historique des prompts (saisie du chat)",
 
-};
   'chat.backgroundShells.openOutput': 'Afficher la sortie',
   'chat.backgroundShells.openOutputAria': 'Afficher la sortie de {command}',
   'shellOutput.status.loading': 'Chargement…',

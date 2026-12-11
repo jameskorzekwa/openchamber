@@ -1,7 +1,7 @@
 import type { useI18n } from '@/lib/i18n';
 import type { ContextPanelMode } from '@/stores/useUIStore';
-import { useGuestsStore } from '@/lib/guests/store';
-import { isPluginContextPanelMode, pluginIdFromMode } from '@/lib/surfaces/modes';
+import { guestPanelLabel } from '@/lib/guests/machine-store';
+import { isPluginContextPanelMode } from '@/lib/surfaces/modes';
 import { CONTEXT_SURFACES } from '@/lib/surfaces/registry';
 import { browserUrlLabel } from '@/lib/browser/url';
 import { getSessionIDFromDedupeKey } from './contextPanelSessionTitles';
@@ -13,8 +13,7 @@ export const getModeLabel = (
   t: TranslateFn
 ): string => {
   if (isPluginContextPanelMode(mode)) {
-    const guest = useGuestsStore.getState().guests.find((entry) => entry.id === pluginIdFromMode(mode));
-    return guest?.name ?? t('contextRail.surface.plugin');
+    return guestPanelLabel(mode) ?? t('contextRail.surface.plugin');
   }
   return t(CONTEXT_SURFACES.find((surface) => surface.mode === mode)?.labelKey ?? 'contextPanel.mode.context');
 };

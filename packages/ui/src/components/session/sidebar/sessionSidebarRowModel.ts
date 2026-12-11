@@ -28,8 +28,6 @@ import { gatherRunMembers } from './sessionSidebarZoneRuns';
 import { collapseRunEntries, isRunEntry, isWorktreeEntry, mergeWorktreeEntries, type ListedEntry, type RunEntry, type WorktreeInFolder } from './sessionSidebarEntries';
 import { collectGroupActivityNodes, collectWorkEntryActivityNodes } from './sessions/collapsedActivityState';
 import { isSessionGroupCollapsed } from './projects/sessionGroupMembership';
-import { collapseRunEntries, isRunEntry, type RunEntry, type SidebarEntry } from './sessionRunEntries';
-
 export type SessionSidebarActivityItem = {
   node: SessionNode;
   blockingBadgeSessionScopes?: readonly BlockingBadgeSessionScope[];

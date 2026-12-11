@@ -575,6 +575,8 @@ describe('openchamber events', () => {
       unsubscribe();
       useMessageQueueStore.setState(store, true);
     }
+  });
+
   test('reloads exactly once when ready reports a different build across reconnects', async () => {
     const values = new Map<string, string>();
     let reloadCount = 0;

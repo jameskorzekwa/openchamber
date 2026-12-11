@@ -147,7 +147,7 @@
     {
       "id": "overlays",
       "name": "The command palette and the shortcuts list",
-      "sources": ["packages/ui/src/components/ui/CommandPalette.tsx", "packages/ui/src/components/ui/commandPaletteBuiltinCommands.tsx", "packages/ui/src/components/ui/HelpDialog.tsx", "packages/ui/src/hooks/useKeyboardShortcuts.ts"],
+      "sources": ["packages/ui/src/components/ui/CommandPalette.tsx", "packages/ui/src/components/ui/HelpDialog.tsx", "packages/ui/src/hooks/useKeyboardShortcuts.ts"],
       "what": "Cmd/Ctrl+P opens the command palette and closes it again; Cmd/Ctrl+K then H lists the keyboard shortcuts.",
       "reach": "The shortcuts, anywhere in the app.",
       "proof": "The palette shows its commands and goes away on the second press; the Keyboard shortcuts dialog opens and Escape closes it.",
@@ -175,7 +175,7 @@
     {
       "id": "reasoning-toggle",
       "name": "Showing or hiding reasoning traces from the palette",
-      "sources": ["packages/ui/src/components/ui/CommandPalette.tsx", "packages/ui/src/components/ui/commandPaletteBuiltinCommands.tsx", "packages/ui/src/components/ui/commandPaletteAppearance.tsx"],
+      "sources": ["packages/ui/src/components/ui/CommandPalette.tsx", "packages/ui/src/components/ui/commandPaletteAppearance.tsx"],
       "what": "The palette command Show or hide reasoning traces flips the same setting as Settings > Chat.",
       "reach": "Cmd/Ctrl+P, type reasoning, Enter.",
       "proof": "The command is hidden while the query is empty; the Thinking blocks disappear after it runs, come back after the second run; the saved setting follows each run, and both states survive a reload.",
