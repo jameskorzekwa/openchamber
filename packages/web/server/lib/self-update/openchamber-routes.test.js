@@ -63,24 +63,7 @@ function createInstaller() {
   };
 }
 
-const childProcess = await import('child_process');
-const { spawnSync: runShell } = await vi.importActual('child_process');
-const packageManager = await import('../package-manager.js');
-const { registerOpenChamberRoutes } = await import('./openchamber-routes.js');
-
-const createApp = ({
-  environment = {},
-  storedOptions = {},
-  desktopUpdater,
-  platform = 'linux',
-  execPath = '/usr/bin/node',
-  plistExists = false,
-  openCodeVersion = '2.2.6',
-  uid = 1000,
-  openchamberDataDir = '/tmp/openchamber',
-  isHubCaller = async () => false,
-} = {}) => {
-function createApp({ environment = {}, storedOptions = {}, installer = createInstaller(), platform = 'linux', survivingTransaction = null, canonicalManagedInstallRoot = null, desktopUpdater, selfUpdate, openCodeVersion = '2.2.6' } = {}) {
+function createApp({ environment = {}, storedOptions = {}, installer = createInstaller(), platform = 'linux', survivingTransaction = null, canonicalManagedInstallRoot = null, desktopUpdater, selfUpdate, openCodeVersion = '2.2.6', isHubCaller = async () => false } = {}) {
   const app = express();
   const processMock = {
     env: environment,
@@ -151,53 +134,36 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('OpenChamber update requested by a paired hub', () => {
-  const fromHub = async (req) => req.headers.authorization === 'Bearer oc_client_hub';
+  const isHubCaller = async (req) => req.headers.authorization === 'Bearer oc_client_hub';
 
-  it('checks without reporting usage', async () => {
-    const { app } = createApp({ storedOptions: { launchMode: 'daemon' }, isHubCaller: fromHub });
-    await request(app).get('/api/openchamber/update-check?appType=web&reportUsage=true').set('Authorization', 'Bearer oc_client_hub').expect(200);
-    expect(packageManager.checkForUpdates).toHaveBeenLastCalledWith(expect.objectContaining({ reportUsage: false }));
-    await request(app).get('/api/openchamber/update-check?appType=web&reportUsage=true').expect(200);
-    expect(packageManager.checkForUpdates).toHaveBeenLastCalledWith(expect.objectContaining({ reportUsage: true }));
+  it('does not report usage for a remote non-web check', async () => {
+    const { app } = createApp({ isHubCaller });
+    await request(app).get('/api/openchamber/update-check?appType=desktop-electron&reportUsage=true')
+      .set('Authorization', 'Bearer oc_client_hub').expect(200);
+    expect(checkForUpdates).toHaveBeenLastCalledWith(expect.objectContaining({ reportUsage: false }));
+    await request(app).get('/api/openchamber/update-check?appType=desktop-electron&reportUsage=true').expect(200);
+    expect(checkForUpdates).toHaveBeenLastCalledWith(expect.objectContaining({ reportUsage: true }));
   });
 
-  it('refuses a hub in enterprise mode and keeps the local update', async () => {
+  it('refuses remote checks and installs in enterprise mode while local checks remain available', async () => {
     vi.stubEnv('OPENCHAMBER_ENTERPRISE_MODE', '1');
-    try {
-      const { app } = createApp({ storedOptions: { launchMode: 'daemon' }, isHubCaller: fromHub });
-      for (const call of [
-        request(app).get('/api/openchamber/update-check?appType=web'),
-        request(app).post('/api/openchamber/update-install'),
-      ]) {
-        const answer = await call.set('Authorization', 'Bearer oc_client_hub').expect(403);
-        expect(answer.body.code).toBe('enterprise_mode');
-      }
-      expect(packageManager.checkForUpdates).not.toHaveBeenCalled();
-      expect(childProcess.spawn).not.toHaveBeenCalled();
-      await request(app).get('/api/openchamber/update-check?appType=web').expect(200);
-    } finally {
-      vi.unstubAllEnvs();
+    const { app, installer } = createApp({ isHubCaller });
+    for (const call of [
+      request(app).get('/api/openchamber/update-check?appType=web'),
+      request(app).post('/api/openchamber/update-install'),
+    ]) {
+      const answer = await call.set('Authorization', 'Bearer oc_client_hub').expect(403);
+      expect(answer.body.code).toBe('enterprise_mode');
     }
+    expect(installer.checkForUpdate).not.toHaveBeenCalled();
+    expect(installer.beginInstall).not.toHaveBeenCalled();
+    await request(app).get('/api/openchamber/update-check?appType=web').expect(200);
   });
-});
-
-it('returns npm permission guidance before touching the previous update status or queuing an install', async () => {
-  const directory = '/usr/local/bin';
-  const message = `Can't write to ${directory}.\nRun the update as root: sudo openchamber update`;
-  packageManager.getNpmUpdatePermissionError.mockReturnValueOnce({ directory, message });
-  const { app, dependencies } = createApp({ storedOptions: { launchMode: 'daemon' } });
-
-  await request(app).post('/api/openchamber/update-install').expect(409, {
-    code: 'UPDATE_NPM_PERMISSION_DENIED', directory, error: message,
-  });
-  expect(dependencies.fs.rmSync).not.toHaveBeenCalled();
-  expect(childProcess.spawn).not.toHaveBeenCalled();
-  expect(childProcess.spawnSync).not.toHaveBeenCalled();
-  expect(dependencies.process.exit).not.toHaveBeenCalled();
-  vi.unstubAllGlobals();
 });
 
 describe('OpenChamber desktop host update route', () => {

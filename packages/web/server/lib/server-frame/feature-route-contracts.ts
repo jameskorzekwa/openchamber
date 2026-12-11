@@ -10,6 +10,8 @@ import type { registerAgentMemoryRoutes } from '../agent-memory/routes.js';
 import type { registerSessionKnowledgeRoutes } from '../session-knowledge/routes.js';
 import type { registerMessageSearchRoutes } from '../message-search/routes.js';
 import type { registerMessageQueueRoutes } from '../message-queue/routes.js';
+import type { createSessionDraftsStore } from '../session-drafts/routes.js';
+import type { registerMagicPromptRoutes } from '../magic-prompts/routes.js';
 import type { registerAutoReviewRoutes } from '../auto-review/runtime.js';
 import type { registerPrWatchRoutes } from '../pr-watch/routes.js';
 import type { registerExtensionWaitsRoutes } from '../extension-waits/routes.js';
@@ -75,7 +77,9 @@ export type RouteDependencies =
   & Pick<Parameters<typeof registerSkillRoutes>[1], 'sanitizeSkillCatalogs' | 'isUnsafeSkillRelativePath' | 'getOpenCodePort' | 'getManagedOpenCodeProcessEnv'>
   & {
     themeRuntime: ThemeRoutesRuntime;
-    settingsRuntime: Pick<SettingsRuntime, 'readSettingsFromDisk' | 'readSettingsFromDiskMigrated' | 'persistSettings' | 'persistResolvedSettings' | 'watchSettingsFiles' | 'reconcileExternalSettings' | 'subscribeTakenInSettings' | 'takeSetAsideSettingsFiles'>;
+    settingsRuntime: Pick<SettingsRuntime, 'readSettingsFromDisk' | 'readSettingsFromDiskMigrated' | 'persistSettings' | 'persistResolvedSettings' | 'watchSettingsFiles' | 'reconcileExternalSettings' | 'subscribeSettingsChanges' | 'subscribeTakenInSettings' | 'takeSetAsideSettingsFiles'>;
+    magicPromptRuntime?: Parameters<typeof registerMagicPromptRoutes>[1]['runtime'];
+    sessionDraftsStore?: ReturnType<typeof createSessionDraftsStore>;
     fs: typeof import('node:fs');
     formatSettingsResponse: ReturnType<typeof createSettingsHelpers>['formatSettingsResponse'];
     buildOpenCodeUrl: ReturnType<typeof createOpenCodeNetworkRuntime>['buildOpenCodeUrl'];
