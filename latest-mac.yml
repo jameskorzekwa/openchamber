@@ -1,8 +1,8 @@
-version: 2.9.1-j2k.2
+version: 2.9.1-j2k.3
 files:
-  - url: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.9.1-j2k.2/OpenChamber-2.9.1-j2k.2-mac-arm64.zip
-    sha512: Zm6B2QloJ+QAVVz56ZI1McCt3PwhOWcEOUerxVbnjibg0DTSuaFgAOsf+3qZ6cw0Ktdw1VfJSOWQrmq/bYRVBg==
-    size: 185436538
-path: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.9.1-j2k.2/OpenChamber-2.9.1-j2k.2-mac-arm64.zip
-sha512: Zm6B2QloJ+QAVVz56ZI1McCt3PwhOWcEOUerxVbnjibg0DTSuaFgAOsf+3qZ6cw0Ktdw1VfJSOWQrmq/bYRVBg==
-releaseDate: '2026-12-10T07:27:30.000Z'
+  - url: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.9.1-j2k.3/OpenChamber-2.9.1-j2k.3-mac-arm64.zip
+    sha512: J9ikUP1utIOs5daNHtiO+mfqKvuufU1HxMh2whZS+qHmKBQ31VKuAGrS8gfKdbejWGa+dOGFLSy4PfZK6jfx3Q==
+    size: 185450609
+path: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.9.1-j2k.3/OpenChamber-2.9.1-j2k.3-mac-arm64.zip
+sha512: J9ikUP1utIOs5daNHtiO+mfqKvuufU1HxMh2whZS+qHmKBQ31VKuAGrS8gfKdbejWGa+dOGFLSy4PfZK6jfx3Q==
+releaseDate: '2026-12-11T00:09:40.000Z'
