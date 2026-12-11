@@ -142,8 +142,6 @@ afterEach(async () => {
   }
 });
 
-const settle = () => act(async () => { await happyWindow.happyDOM.waitUntilComplete(); });
-
 const renderFork = async () => {
   const sdk = OpenCode.make({
     baseUrl: 'http://localhost',
@@ -166,7 +164,7 @@ const renderFork = async () => {
   const fork = getSyncChildStores().ensureChild(FORK_DIRECTORY, { bootstrap: false });
   fork.setState({ session: [session], message: { [FORK_ID]: messages }, part: parts });
   await act(async () => { root.render(tree(true)); });
-  await settle();
+  await act(async () => { await Promise.resolve(); });
 };
 
 const foldButton = () => [...container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')]
@@ -182,13 +180,11 @@ test('a finished tool turn in the panel folds its Activity and opens it on click
   expect(container.textContent).not.toContain('git status');
 
   await act(async () => { fold?.click(); });
-  await settle();
 
   expect(foldButton()?.getAttribute('aria-expanded')).toBe('true');
   expect(container.textContent).toContain('git status');
 
   await act(async () => { foldButton()?.click(); });
-  await settle();
 
   expect(foldButton()?.getAttribute('aria-expanded')).toBe('false');
   expect(container.textContent).not.toContain('git status');
