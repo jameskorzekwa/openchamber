@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, expect, test } from 'bun:test';
 import React, { act } from 'react';
 import { Window } from 'happy-dom';
 
@@ -28,6 +28,15 @@ const { EditorView } = await import('@codemirror/view');
 const { forceParsing } = await import('@codemirror/language');
 const { NoteEditor } = await import('./NoteEditor');
 const { useUIStore } = await import('@/stores/useUIStore');
+let mountedRoot: ReturnType<typeof createRoot> | null = null;
+let mountedHost: HTMLElement | null = null;
+
+afterEach(async () => {
+  await act(async () => mountedRoot?.unmount());
+  mountedRoot = null;
+  mountedHost?.remove();
+  mountedHost = null;
+});
 
 afterAll(async () => {
   await browser.happyDOM.close();
@@ -43,6 +52,8 @@ const mountEditor = async (onChange: (value: string) => void = () => {}) => {
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
+  mountedRoot = root;
+  mountedHost = host;
   await act(async () => root.render(
     <NoteEditor value={BODY} onChange={onChange} onBlur={() => {}} ariaLabel="Note text" maxLength={3000} />,
   ));
