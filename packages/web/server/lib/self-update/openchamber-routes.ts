@@ -30,7 +30,6 @@ export interface OpenChamberRouteDependencies {
   getCachedZenModels: ReturnType<typeof createNotificationTemplateRuntime>['getCachedZenModels'];
   desktopUpdater?: DesktopUpdater | null | undefined;
   getOpenCodeCompatibility: () => Promise<{ version: string | null }>;
-  gracefulShutdown: (options: { exitProcess: boolean }) => Promise<void>;
   isHubCaller: (req: Request) => Promise<boolean>;
   serverStartedAt: string;
   openchamberVersion: string;
@@ -97,40 +96,8 @@ function shouldRestartOnUpdateExit(environment: NodeJS.ProcessEnv) {
   return value === '1' || value === 'true';
 }
 
-const LAUNCHD_SERVICE_ID = 'dev.openchamber.web';
-const INSTALL_TARGET_ENV = ['HOME', 'NPM_CONFIG_PREFIX', 'npm_config_prefix', 'BUN_INSTALL', 'PNPM_HOME'] as const;
-
-const resolveLaunchdPlistPath = (pathModule: typeof import('node:path'), osModule: Pick<typeof import('node:os'), 'homedir'>) =>
-  pathModule.join(osModule.homedir(), 'Library', 'LaunchAgents', `${LAUNCHD_SERVICE_ID}.plist`);
-
-const escapeBatchEchoLine = (line: string) => {
-  if (!line) return 'echo.';
-  return `echo ${line.replace(/%/g, '%%').replace(/[&|<>()^]/g, '^$&')}`;
-};
-
-const UPDATE_FAILED_MARK = 'update-install.failed';
 const REMOTE_UPDATE_ENTERPRISE_ERROR = 'Updates of this machine are managed by your organization. Update OpenChamber on the machine itself.';
-const UPDATE_SHUTDOWN_LIMIT_MS = 15_000;
 
-const quoteBatchPath = (value: string) => `"${value.replace(/%/g, '%%')}"`;
-
-const buildWindowsUpdateScript = ({ logPreamble, updateCmd, restartCmd, failedMarkPath }: { logPreamble: string; updateCmd: string; restartCmd: string; failedMarkPath: string }) => [
-  '@echo off',
-  ...logPreamble.split('\n').map(escapeBatchEchoLine),
-  'ping -n 3 127.0.0.1 >nul',
-  `call ${updateCmd.replace(/%/g, '%%')}`,
-  'if %ERRORLEVEL% EQU 0 (',
-  '  echo Update successful, restarting OpenChamber...',
-  ') else (',
-  '  echo Update failed, starting the installed version again...',
-  `  type nul > ${quoteBatchPath(failedMarkPath)}`,
-  ')',
-  restartCmd ? restartCmd.replace(/%/g, '%%') : 'echo Service manager will restart OpenChamber.',
-  'del "%~f0"',
-  '',
-].join('\r\n');
-
-export const registerOpenChamberRoutes = (app: Application, dependencies: OpenChamberRouteDependencies) => {
 export const registerOpenChamberRoutes = (app: Application, dependencies: OpenChamberRouteDependencies & UpdateRuntimeOverrides) => {
   const {
     fs,
@@ -144,12 +111,10 @@ export const registerOpenChamberRoutes = (app: Application, dependencies: OpenCh
     openchamberVersion,
     modelsDevApiUrl,
     modelsMetadataCacheTtl,
-    readSettingsFromDiskMigrated: _readSettingsFromDiskMigrated,
     fetchFreeZenModels,
     getCachedZenModels,
     desktopUpdater,
     getOpenCodeCompatibility,
-    gracefulShutdown,
     isHubCaller,
     selfUpdate = true,
     createValidatedReleaseInstaller = createDefaultValidatedReleaseInstaller,
@@ -192,7 +157,6 @@ export const registerOpenChamberRoutes = (app: Application, dependencies: OpenCh
     return { hub: true, refused: true };
   };
 
-  const failedMarkPath = path.join(openchamberDataDir, UPDATE_FAILED_MARK);
   let desktopRestartError: string | null = null;
 
   const readOpenCodeShortfall = async (version: UpdateCheckResult['version']) => {
