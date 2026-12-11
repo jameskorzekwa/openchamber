@@ -26,6 +26,9 @@ import type { createJevClient } from '../routing/jev.js';
 import type { generateSmallModelText, GeneratedTextResult } from '../small-model/index.js';
 import type { SessionMetadata } from '../openchamber-sessions/session-metadata-store.js';
 import type { AuditInput } from './audit.js';
+import { recoveryStatus } from '../claude-recovery/status.js';
+import { recoveryDefersGoalError } from '../claude-recovery/goal-hold.js';
+import { toLoopMessage, type AssistantInfo, type LoopMessage } from './message-record.js';
 
 type GoalChecker = 'classifier' | 'small-model';
 type GoalStatus = typeof GOAL_STATUSES[number];
@@ -69,6 +72,7 @@ interface GoalSettlement extends GoalSession, Partial<Pick<SessionGoal, 'tokensU
 }
 
 interface GoalRuntimeOptions extends Pick<SessionActivityOptions, 'buildOpenCodeUrl' | 'getOpenCodeAuthHeaders'> {
+  getRecoveryStatus?: typeof recoveryStatus;
   getSmallModelService: () => Promise<{ generateSmallModelText: typeof generateSmallModelText }>;
   classifierEndpoint?: () => Promise<ClassifierEndpoint | null>;
   jev?: Pick<ReturnType<typeof createJevClient>, 'ask'> | null;
@@ -190,83 +194,6 @@ const parseGoalMetadata = (session: { metadata?: unknown } | undefined) => {
   };
 };
 
-interface LoopInfo {
-  id: string;
-  sessionID: JsonValue | undefined;
-  time: JsonObject;
-}
-
-interface AssistantInfo extends LoopInfo {
-  role: 'assistant';
-  summary: boolean;
-  agent?: JsonValue | undefined;
-  providerID?: JsonValue | undefined;
-  modelID?: JsonValue | undefined;
-  variant?: JsonValue | undefined;
-  finish: JsonValue | undefined;
-  tokens: JsonValue | undefined;
-  error?: { name: JsonValue | undefined } | undefined;
-}
-
-interface LoopMessage {
-  info: AssistantInfo | (LoopInfo & { role: 'user'; synthetic: boolean });
-  parts: { type: 'text'; text: string }[];
-}
-
-const toLoopMessage = (raw: JsonValue): LoopMessage | null => {
-  const message = jsonFields(raw);
-  const id = String(message?.id ?? '');
-  if (!id || !message) return null;
-  const time: JsonObject = { ...jsonFields(message.time) };
-  const base = { id, sessionID: message.sessionID, time };
-  switch (message.type) {
-    case 'user':
-    case 'synthetic':
-      return {
-        info: { ...base, role: 'user', synthetic: message.type === 'synthetic' },
-        parts: message.text ? [{ type: 'text', text: String(message.text) }] : [],
-      };
-    case 'assistant': {
-      const model = jsonFields(message.model) ?? {};
-      const error = message.error ? { name: jsonFields(message.error)?.type, ...jsonFields(message.error) } : undefined;
-      return {
-        info: {
-          ...base,
-          role: 'assistant',
-          summary: false,
-          agent: message.agent,
-          providerID: model.providerID,
-          modelID: model.id,
-          variant: model.variant,
-          finish: message.finish,
-          tokens: message.tokens,
-          error,
-        },
-        parts: (isJsonArray(message.content) ? message.content : [])
-          .map(jsonFields)
-          .filter((part): part is JsonObject => part?.type === 'text' && Boolean(part.text))
-          .map((part) => ({ type: 'text', text: String(part.text) })),
-      };
-    }
-    case 'compaction': {
-      if (message.status !== 'completed') return null;
-      return {
-        info: {
-          ...base,
-          time: { ...time, completed: time.completed ?? time.created },
-          role: 'assistant',
-          summary: true,
-          tokens: message.tokens,
-          finish: 'stop',
-        },
-        parts: message.summary ? [{ type: 'text', text: String(message.summary) }] : [],
-      };
-    }
-    default:
-      return null;
-  }
-};
-
 const lastUserMessageCreatedAt = (messages: LoopMessage[], fallback: number) => {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const info = messages[i]?.info;
@@ -359,6 +286,7 @@ export const createSessionGoalRuntime = ({
   getMaxAutoTurns = () => readGoalSettings().maxAutoTurns,
   persistSessionGoal = null,
   readSessionMetadata = null,
+  getRecoveryStatus = recoveryStatus,
 }: GoalRuntimeOptions): SessionGoalRuntime => {
   const timers = new Map<string, TimerEntry>();
   const inflight = new Set<string>();
@@ -565,6 +493,11 @@ export const createSessionGoalRuntime = ({
     readAttempts.set(sessionId, attempt);
     interruptions.startTick(sessionId, attempt);
     const isCurrent = () => !stopped && readAttempts.get(sessionId) === attempt;
+    const recoveryAtStart = getRecoveryStatus(sessionId);
+    if (recoveryAtStart && recoveryAtStart.status !== 'continued') {
+      armTimer(sessionId, directory, recheckMs);
+      return;
+    }
     const session = await openCodeFetch(`/api/session/${encodeURIComponent(sessionId)}`, { directory })
       .catch((cause: unknown) => {
         console.warn(`[session-goal] session fetch failed: ${errorDetail(cause)}`);
@@ -597,6 +530,11 @@ export const createSessionGoalRuntime = ({
       return;
     }
     attempt.goalId = goal.id;
+    const recoveryNow = getRecoveryStatus(sessionId);
+    if (recoveryNow && recoveryNow.status !== 'continued') {
+      armTimer(sessionId, directory, recheckMs);
+      return;
+    }
 
     const retryActivity = async () => {
       if (!isCurrent()) return;
@@ -779,6 +717,19 @@ export const createSessionGoalRuntime = ({
     const error = lastAssistantInfo.error;
     const errorName = getErrorName(error);
     const hasError = error !== null && error !== undefined;
+    if (hasError) {
+      const held = await recoveryDefersGoalError(getRecoveryStatus(sessionId), async () => {
+        const page = await openCodeFetch(`/api/session/${encodeURIComponent(sessionId)}/message`, {
+          directory, query: { limit: '1' },
+        }).catch(() => null);
+        const latest = jsonFields(page)?.data;
+        return isJsonArray(latest) ? String(jsonFields(latest[0])?.id ?? '') : null;
+      });
+      if (held) {
+        armTimer(sessionId, directory, recheckMs);
+        return;
+      }
+    }
     const abortedTail = errorName === 'aborted' || errorName === 'MessageAbortedError';
     const lengthTail = isLengthTruncated(lastAssistantInfo, { errorName });
     if (abortedTail && goal.statusReason !== 'resumed') {

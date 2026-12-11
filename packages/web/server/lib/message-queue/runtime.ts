@@ -9,11 +9,13 @@ import type { ScheduledTaskProvenance, createExistingSessionTasks } from '../sch
 import type { ScheduledTaskInput, ScheduledTaskStatus } from '../projects/contracts.js';
 import type { RoutingModelRef } from '../routing/contracts.js';
 import { createMessageId } from '../dispatch-results/runtime.js';
+import { recoveryHolds } from '../claude-recovery/status.js';
 import { assertPromptResponse } from '../opencode/prompt-response.js';
 import { unwrapOpenCodeResponse } from '../opencode/response-envelope.js';
 import { attachmentHint } from '../routing/runtime.js';
 import { buildGoalIntroText, createSessionGoal } from '../session-goal/create.js';
-import { parseAttachment, toPublicAttachment, type PublicQueuedAttachment, type QueuedAttachment } from './attachments.js';
+import { parseAttachment, type PublicQueuedAttachment, type QueuedAttachment } from './attachments.js';
+import { toPublicItem } from './public-item.js';
 import { awaitCatalog, catalogScope, createQueuedSkills, parseQueuedSkills, parseSkillInstructions, type SkillInstruction } from './skills.js';
 import { parseSendConfig, switchesQueuedModel, type QueueSendConfig } from './send-config.js';
 import { createEnqueueCancels, isClientKey, parseClientKey } from './enqueue-cancels.js';
@@ -87,6 +89,7 @@ export interface MessageQueueOptions {
   resolveAutoSelection?: ReturnType<typeof createRoutingRuntime>['resolveAutoSelection'] | null;
   persistSessionGoal?: Parameters<typeof createSessionGoal>[0]['persistSessionGoal'];
   isDeliveryHeld?: (sessionId: string) => boolean;
+  isRecoveryHeld?: (sessionId: string) => boolean;
   deliveryHoldReady?: Promise<unknown>;
   dataDir: string;
   fetchImpl?: typeof fetch;
@@ -230,27 +233,6 @@ const storedItemSchema = z.unknown().transform((value): QueuedItem | null => {
 });
 const parseStoredItem = storedItemSchema.parse;
 
-const toPublicItem = (item: QueuedItem) => {
-  const publicItem: Omit<PublicQueuedItem, 'attachments' | 'sendConfig'> & Partial<Pick<PublicQueuedItem, 'attachments' | 'sendConfig'>> = { id: item.id, createdAt: item.createdAt, content: item.content, text: item.text };
-  if (item.clientKey) publicItem.clientKey = item.clientKey;
-  if (item.agentMention) publicItem.agentMention = item.agentMention;
-  if (item.skills) publicItem.skills = [...item.skills];
-  publicItem.attachments = item.attachments.map(toPublicAttachment);
-  const contextPreview = item.contextPreview || item.context
-    .filter((part) => part.kind !== 'instruction')
-    .map((part) => asNonEmptyString(asRecord(part.metadata?.openchamberContext)?.text) || part.text.trim())
-    .find(Boolean);
-  if (contextPreview) {
-    const [firstLine = ''] = contextPreview.split('\n', 1);
-    publicItem.contextPreview = firstLine.slice(0, 100)
-      + (contextPreview.length > firstLine.length || firstLine.length > 100 ? '...' : '');
-  }
-  publicItem.sendConfig = { ...item.sendConfig };
-  if (item.goal) publicItem.goal = { ...item.goal };
-  if (item.scheduledTask) publicItem.scheduledTask = { ...item.scheduledTask };
-  return Object.assign(publicItem, { attachments: publicItem.attachments, sendConfig: publicItem.sendConfig });
-};
-
 const extractSessionStatus = (payload: QueueRecord) => {
   if (payload.type !== 'session.status') return null;
   const properties = asRecord(payload.properties) ?? {};
@@ -310,6 +292,7 @@ export function createMessageQueueRuntime({
   resolveAutoSelection = null,
   persistSessionGoal = null,
   isDeliveryHeld = () => false,
+  isRecoveryHeld = recoveryHolds,
   deliveryHoldReady = Promise.resolve(),
   dataDir,
   fetchImpl = fetch,
@@ -663,6 +646,10 @@ export function createMessageQueueRuntime({
     if (stopped) return;
     const queue = queues.get(sessionId);
     if (!queue || queue.items.length === 0 || sending.has(sessionId) || isDeliveryHeld(sessionId)) return;
+    if (isRecoveryHeld(sessionId)) {
+      armDispatch(sessionId, 3_000);
+      return;
+    }
 
     const abortHoldUntil = (abortedAt.get(sessionId) ?? 0) + abortHoldMs;
     if (abortHoldUntil > now()) {
@@ -696,6 +683,7 @@ export function createMessageQueueRuntime({
     const current = queues.get(sessionId);
     const item = current?.items[0];
     if (!current || !item || item.id !== head.id || sending.has(sessionId)) return;
+    if (isRecoveryHeld(sessionId)) return armDispatch(sessionId, 3_000);
 
     sending.set(sessionId, item.id);
     broadcast(sessionId);
@@ -708,6 +696,11 @@ export function createMessageQueueRuntime({
           sending.delete(sessionId);
           return dropScheduledItem(sessionId, item, failureMessage(error));
         }
+      }
+      if (isRecoveryHeld(sessionId)) {
+        sending.delete(sessionId);
+        broadcast(sessionId);
+        return armDispatch(sessionId, 3_000);
       }
       await sendItem(sessionId, current.directory, item);
       const after = queues.get(sessionId);
@@ -811,6 +804,7 @@ export function createMessageQueueRuntime({
   const take = async (sessionIdInput: string | undefined, itemId: string | undefined) => {
     const sessionId = requireSessionId(sessionIdInput);
     await load();
+    if (isRecoveryHeld(sessionId)) throw httpError('Claude login is being repaired; queued input will wait', 409);
     if (sending.get(sessionId) === itemId) throw httpError('message is being sent', 409);
     const queue = queues.get(sessionId);
     const item = queue?.items.find((entry) => entry.id === itemId);
@@ -823,6 +817,7 @@ export function createMessageQueueRuntime({
   const takeAll = async (sessionIdInput: string | undefined) => {
     const sessionId = requireSessionId(sessionIdInput);
     await load();
+    if (isRecoveryHeld(sessionId)) throw httpError('Claude login is being repaired; queued input will wait', 409);
     const queue = queues.get(sessionId);
     if (!queue) return { revision, session: sessionSnapshot(sessionId), items: [] };
     const sendingId = sending.get(sessionId) ?? null;

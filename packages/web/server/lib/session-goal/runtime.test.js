@@ -800,6 +800,22 @@ describe('session goal tick on v2 messages', () => {
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
   });
 
+  it('keeps a Claude recovery failure active without a goal retry or continuation', async () => {
+    quiet();
+    v2OpenCode({ messages: [
+      { id: 'msg_user123', sessionID: SESSION_ID, type: 'user', time: { created: 5 } },
+      assistantRecord({ finish: 'error', error: { type: 'unknown', message: 'Claude login failed' } }),
+    ] });
+    const seam = wired({ openchamber: { goal: activeGoal() } });
+    const { runtime, emitGoalNotification } = makeRuntime({
+      ...seam, getRecoveryStatus: () => ({ status: 'repairing', repairSessionID: 'ses_repair123', receipt: null }),
+      recheckMs: 50_000,
+    });
+    await runTick(runtime);
+    expect(seam.persistSessionGoal).not.toHaveBeenCalled();
+    expect(emitGoalNotification).not.toHaveBeenCalled();
+  });
+
   it('continues a resumed goal after an interrupted v2 turn', async () => {
     quiet();
     const { calls } = v2OpenCode({
