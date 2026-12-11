@@ -1,4 +1,6 @@
 import React from 'react';
+import { ArrowsMerge } from '@/components/icons/ArrowsMerge';
+import { resolveProjectActionIconName } from '@/lib/projectActions';
 import { useSettingsRuntimeContext } from '@/hooks/useSettingsRuntimeContext';
 import {
   Command,
@@ -46,7 +48,6 @@ import {
   showDiagnosticTimeline,
 } from '@/lib/paletteCommands';
 import { appearanceCommands } from './commandPaletteAppearance';
-import { projectActionCommands, secondaryBuiltinCommands } from './commandPaletteBuiltinCommands';
 import { useRuntimeAPIs } from '@/hooks/useRuntimeAPIs';
 import { toastContextFileOpenFailure, validateContextFileOpen } from '@/lib/contextFileOpenGuard';
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon';

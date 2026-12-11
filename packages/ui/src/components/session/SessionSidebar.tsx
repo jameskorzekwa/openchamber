@@ -74,9 +74,6 @@ import { RuntimeAPIContext } from '@/contexts/runtimeAPIContext';
 import { sidebarOpensVSCodeSessionTabs } from '@/lib/vscodeBootstrap';
 
 
-const PROJECT_ACTIVE_SESSION_STORAGE_KEY = 'oc.sessions.activeSessionByProject';
-const activeSessionByProjectSchema = z.record(z.string(), z.string().min(1).catch(''));
-
 interface SessionSidebarProps {
   isVisible?: boolean;
   mobileVariant?: boolean;

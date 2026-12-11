@@ -2407,7 +2407,6 @@ async function main(options: WebUiServerOptions = {}) {
     exitOnShutdown = options.exitOnShutdown;
   }
   const { getDesktopRuntimeConfig, desktopUpdater, desktopSshForward } = applyDesktopHostOptions(options, { notificationEmitter: notificationEmitterRuntime, notificationTrigger: notificationTriggerRuntime });
-  const { getDesktopRuntimeConfig, desktopUpdater } = applyDesktopHostOptions(options, { notificationEmitter: notificationEmitterRuntime, notificationTrigger: notificationTriggerRuntime });
   const selfUpdate = options.selfUpdate !== false;
 
   console.log(`Starting OpenChamber on port ${port === 0 ? 'auto' : port}`);
