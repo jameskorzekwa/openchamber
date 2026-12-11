@@ -49,7 +49,6 @@ const ShellOutputPane = React.lazy(() => import('@/components/shell-output/Shell
 import { Icon } from "@/components/icon/Icon";
 import type { IconName } from "@/components/icon/icons";
 import { GuestIcon } from './GuestRailIcon';
-import { guestPanelLabel } from '@/lib/guests/machine-store';
 import { FALLBACK_GUEST_ICON } from '@/lib/guests/icon';
 import { isPluginContextPanelMode } from '@/lib/surfaces/modes';
 import { CONTEXT_SURFACES } from '@/lib/surfaces/registry';
@@ -110,75 +109,6 @@ const clampWidth = (width: number, maxWidth: number): number => {
 const maxPanelWidth = (availableWidth: number | null): number => {
   if (availableWidth === null) return Number.POSITIVE_INFINITY;
   return Math.max(CONTEXT_PANEL_MIN_WIDTH, availableWidth - CONTEXT_CHAT_MIN_WIDTH);
-};
-
-const getModeLabel = (
-  mode: ContextPanelMode,
-  t: TranslateFn
-): string => {
-  if (isPluginContextPanelMode(mode)) {
-    return guestPanelLabel(mode) ?? t('contextRail.surface.plugin');
-  }
-  return t(CONTEXT_SURFACES.find((surface) => surface.mode === mode)?.labelKey ?? 'contextPanel.mode.context');
-};
-
-const getFileNameFromPath = (path: string | null): string | null => {
-  if (!path) {
-    return null;
-  }
-
-  const normalized = path.replace(/\\/g, '/').trim();
-  if (!normalized) {
-    return null;
-  }
-
-  const segments = normalized.split('/').filter(Boolean);
-  if (segments.length === 0) {
-    return normalized;
-  }
-
-  return segments[segments.length - 1] || null;
-};
-
-const getTabLabel = (
-  tab: { mode: ContextPanelMode; label: string | null; targetPath: string | null; dedupeKey?: string; sessionTitleFallback?: string | null; stagedDiff?: boolean },
-  sessionTitleById: ReadonlyMap<string, string>,
-  t: TranslateFn
-): string => {
-  if (tab.mode === 'chat') {
-    const sessionID = getSessionIDFromDedupeKey(tab.dedupeKey);
-    if (sessionID) {
-      const sessionTitle = sessionTitleById.get(sessionID)?.trim();
-      if (sessionTitle) {
-        return sessionTitle;
-      }
-    }
-
-    const sessionTitleFallback = tab.sessionTitleFallback?.trim();
-    if (sessionTitleFallback) {
-      return sessionTitleFallback;
-    }
-
-    return t('contextPanel.mode.chat');
-  }
-
-  if (tab.mode === 'browser') {
-    return browserUrlLabel(tab.targetPath ?? '') || tab.label || t('contextPanel.mode.browser');
-  }
-
-  if (tab.label) {
-    return tab.label;
-  }
-
-  if (tab.mode === 'file') {
-    return getFileNameFromPath(tab.targetPath) || t('contextPanel.mode.files');
-  }
-
-  if (tab.mode === 'diff') {
-    return t('contextPanel.mode.diff');
-  }
-
-  return getModeLabel(tab.mode, t);
 };
 
 const ContextGuestIcon: React.FC<{ mode: ContextPanelMode }> = ({ mode }) => {
