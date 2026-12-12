@@ -95,7 +95,7 @@ export interface GuidanceOptions {
 }
 
 export interface SessionKnowledgeDependencies {
-  heavyRunHelper?: (directory: string) => string;
+  heavyRunHelper?: (directory: string, sharesComputer: boolean) => string;
   projectContextRuntime: {
     readContext: (projectId: string) => Promise<{
       notes: KnowledgeNote[];

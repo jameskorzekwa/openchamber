@@ -51,8 +51,8 @@ export const createManagedSessionKnowledgeRuntime = ({
   };
   const runtime = createSessionKnowledgeRuntime({
     ...dependencies,
-    heavyRunHelper: directory => {
-      if (!isManagedOpenCode() || remoteDirectoryKind(directory) || directory.startsWith('/nodes/')) return 'openchamber-heavy';
+    heavyRunHelper: (directory, sharesComputer) => {
+      if (!sharesComputer || remoteDirectoryKind(directory) || directory.startsWith('/nodes/')) return 'openchamber-heavy';
       const runner = fileURLToPath(new URL('../../../bin/heavy.cjs', import.meta.url)).replace(/([/\\]app\.asar)([/\\])/, '$1.unpacked$2');
       const executable = process.versions.bun ? 'node' : process.execPath;
       return process.platform === 'win32'
