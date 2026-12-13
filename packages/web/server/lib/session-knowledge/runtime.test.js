@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createHmac } from 'node:crypto';
 
 import { DISPATCH_GUIDANCE, KNOWLEDGE_ENTRY_KEYS, RENDER_PAGE_GUIDANCE, REPLY_COMMAND_GUIDANCE, SECRET_REQUEST_GUIDANCE, SESSION_LINK_GUIDANCE, WAKE_REPLY_GUIDANCE, WORK_NAME_GUIDANCE, WORKFLOW_GUIDANCE, PROJECT_ACTIONS_GUIDANCE, buildKnowledgeEntries, createSessionKnowledgeRuntime, directToolsGuidance } from './runtime.js';
 import { UI_BLOCKS_GUIDANCE } from './ui-blocks-guidance.js';
@@ -139,6 +140,32 @@ describe('writing the knowledge into a session', () => {
     await runtime.sync('ses_local', DIRECTORY);
     expect(issued.get(GUIDANCE)).toContain('heavy.cjs');
   });
+
+  test('an external OpenCode that proved it runs beside this server receives the helper path', async () => {
+    const issued = new Map();
+    const token = 'bridge-token';
+    const createExternal = (provenToken) => createManagedSessionKnowledgeRuntime({
+      isManagedOpenCode: () => false, readExternalBridgeToken: () => token,
+      readSettings: async () => ({}), isAgentMemoryEnabled: async () => false,
+      isWorkflowToolEnabled: async () => false, hasProjectActions: async () => false,
+      listWorktrees: async () => [], resolveProjectId: async () => null,
+      openCodeSessionClient: () => ({
+        ...agentClient({ build: [] }),
+        rpc: { call: async ({ input }) => ({ output: { proof: createHmac('sha256', provenToken).update(input.nonce).digest('base64url') } }) },
+        experimental: { session: { instructions: { entry: {
+          put: async ({ key, value }) => issued.set(key, value),
+          remove: async ({ key }) => issued.delete(key),
+        } } } },
+      }),
+    });
+    await createExternal(token).sync('ses_beside', DIRECTORY);
+    expect(issued.get(GUIDANCE)).toContain('heavy.cjs');
+    issued.clear();
+    await createExternal('another-token').sync('ses_elsewhere', DIRECTORY);
+    expect(issued.get(GUIDANCE)).toContain('run openchamber-heavy wait');
+    expect(issued.get(GUIDANCE)).not.toContain('heavy.cjs');
+  });
+
   test('puts each source under its own key and removes the empty ones', async () => {
     const instructionEntries = createEntriesStub();
     const runtime = createRuntime({ ...pinnedStore(), instructionEntries });

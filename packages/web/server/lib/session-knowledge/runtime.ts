@@ -238,7 +238,7 @@ const directToolNames = ({ rendering, secrets, workflows }: Pick<GuidanceOptions
 const buildGuidance = ({ linking, naming, rendering, secrets, workflows, projectActions, heavyRunHelper, lead = false }: GuidanceOptions) => {
   const directTools = directToolNames({ rendering, secrets, workflows });
   return [
-    heavyRunHelper && `Before starting a build, simulator, test suite or stand here, run ${heavyRunHelper} wait "short label" through your shell with a short foreground timeout. A queued wait becomes a background shell and wakes you when admitted. Its result names the ticket. Run the same helper with claim TICKET -- EXECUTABLE ARGS to start the job. Keep the command in the foreground of that shell for its whole lifetime. The helper's status command shows running and waiting labels in order.`,
+    heavyRunHelper && `Before starting a build, simulator, test suite or stand here, run ${heavyRunHelper} wait "short label" through your shell with a short foreground timeout. A queued wait becomes a background shell and wakes you when admitted. Its result names the ticket. Run the same helper with claim TICKET -- EXECUTABLE ARGS to start the job. Keep the command in the foreground of that shell for its whole lifetime. A ticket covers only the command that claims it. Work a running MCP server starts for you cannot use yours. Only that server can queue it, so never hold a ticket around its tool call. The helper's status command shows running and waiting labels in order.`,
     linking ? SESSION_LINK_GUIDANCE : '',
     linking && naming ? WORK_NAME_GUIDANCE : '',
     linking && !lead ? DISPATCH_GUIDANCE : '',
@@ -405,7 +405,7 @@ export const createSessionKnowledgeRuntime = (dependencies: SessionKnowledgeDepe
     const workflows = has(WORKFLOW_TOOL) && await Promise.resolve(isWorkflowAvailable()).catch(() => false);
     const projectActions = has(ACTIONS_TOOL) && Boolean(directory) && await Promise.resolve(hasProjectActions(directory)).catch(() => false);
 
-    return { notes, plans, memory, linking, naming, rendering, secrets, workflows, projectActions, heavyRunHelper: dependencies.heavyRunHelper?.(directory), checkout, toolHost };
+    return { notes, plans, memory, linking, naming, rendering, secrets, workflows, projectActions, heavyRunHelper: dependencies.heavyRunHelper?.(directory, hostHasTools === true), checkout, toolHost };
   };
 
   const collectSummary = async (directory: string, pins: SessionPins = { notes: [], plans: [] }): Promise<KnowledgeSummary> => {
