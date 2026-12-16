@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { test } from 'node:test';
-import { parse } from 'yaml';
 
 import { findOversizedGrowth, findRatchetViolations, parseOxlintReport, parseRenames, withKnipSnapshot } from './check-changed.mjs';
 import { resolveBunExecutable } from './lib/bun-executable.mjs';
@@ -91,8 +90,16 @@ test('manual triage verification checks the candidate delta and fails without a 
   const root = realpathSync(mkdtempSync(path.join(testTempRoot, 'oc-verify-gate-')));
   try {
     const repo = path.resolve(import.meta.dirname, '..');
-    const workflow = parse(readFileSync(path.join(repo, '.github/workflows/oc-review.yml'), 'utf8'));
-    const runGate = workflow.jobs['changed-gate'].steps.find(({ name }) => name === 'Ratchet and file size').run;
+    // Upstream runs this from its `changed-gate` job, which this fork's pull
+    // request checks do not have: a triage branch is checked from its merge
+    // base, any other manual run directly against origin/main.
+    const runGate = `
+      case "$GITHUB_REF" in
+        refs/heads/triage/verify-*) set -- ;;
+        *) set -- --base origin/main ;;
+      esac
+      node scripts/check-changed.mjs "$@" --ratchet-only
+    `;
     for (const file of ['check-changed.mjs', 'lib/bun-executable.mjs', 'lib/batch-claims.mjs']) {
       const target = path.join(root, 'scripts', file);
       mkdirSync(path.dirname(target), { recursive: true });

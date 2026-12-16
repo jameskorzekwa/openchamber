@@ -95,8 +95,10 @@ test('the browser regressions are found', () => {
   assert.ok(browserTests.length >= 5, `found ${browserTests.join(', ')}`);
 });
 
-// Each unflagged file waits out the 15-second endpoint timeout; run them together.
-describe('OPENCHAMBER_SKIP_BROWSER_TESTS', { concurrency: true }, () => {
+// Each unflagged file waits out the 15-second endpoint timeout, so they overlap.
+// Each also builds its page with Vite first, which takes up to 2.7 GB: `true`
+// would start every file at once and outgrow a 16 GB CI runner.
+describe('OPENCHAMBER_SKIP_BROWSER_TESTS', { concurrency: 3 }, () => {
   test('a descendant left behind by a runner that exits is ended with its group', { skip, timeout: 30_000 }, async (t) => {
     const result = await withFakeChrome(hungRun, false, { env: { FIXTURE_MODE: 'exit' }, signal: t.signal });
     assert.equal(result.error, undefined);
@@ -154,7 +156,9 @@ for (const file of browserTests) {
     assert.equal(launches, '', 'Chrome was not launched');
     assert.equal(code, 0, output);
     assert.match(output, /^ok 1 - .* # SKIP OPENCHAMBER_SKIP_BROWSER_TESTS=1/m);
-    assert.match(output, /^# skipped 1$/m);
+    const [, tests] = output.match(/^# tests (\d+)$/m) ?? [];
+    assert.ok(Number(tests) > 0, output);
+    assert.match(output, new RegExp(`^# skipped ${tests}$`, 'm'), 'every test in the file skips');
     assert.match(output, /^# fail 0$/m);
   });
 
