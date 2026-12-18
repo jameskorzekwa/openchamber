@@ -357,11 +357,12 @@ test('failed candidate validation keeps its existing recovery report', (t) => {
   assert.deepEqual(forkOnly.calls, []);
 });
 
-test('fork PR checks use available hosted runners and retain all four validation jobs', () => {
+test('fork PR checks use available hosted runners and retain all five validation jobs', () => {
   const jobs = YAML.parse(reviewWorkflow).jobs;
   const expectedCommands = {
     'type-check': ['bun run type-check'],
     lint: ['bun run lint', 'bun run changelog:check'],
+    'changed-gate': ['bun run dead-code', 'node scripts/check-changed.mjs "$@" --ratchet-only'],
     tests: ['bun run test', 'bun run test:architecture', 'bun run test:updater'],
     build: ['bun run --cwd packages/web build', 'bun run --cwd packages/vscode build', 'bun run --cwd packages/mobile build:assets'],
   };
