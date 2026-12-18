@@ -65,7 +65,7 @@ export interface ChangeRequestWorktreeInput<Source> {
 type ScheduledTaskOptions = Parameters<typeof registerScheduledTaskRoutes>[1];
 type EventClient = ReturnType<ScheduledTaskOptions['getOpenChamberEventClients']> extends Set<infer Client> ? Client & SseWriter & { openchamberConnectionId?: string } : never;
 export type RouteDependencies =
-  & Pick<FsOptions, 'os' | 'path' | 'fsPromises' | 'spawn' | 'normalizeDirectoryPath' | 'buildAugmentedPath' | 'resolveGitBinaryForSpawn' | 'openchamberUserConfigRoot'>
+  & Pick<FsOptions, 'os' | 'path' | 'fsPromises' | 'spawn' | 'normalizeDirectoryPath' | 'buildAugmentedPath' | 'resolveGitBinaryForSpawn' | 'openchamberUserConfigRoot' | 'openCodeSharesFilesystem'>
   & Required<Pick<FsOptions, 'managedChatsRoot'>>
   & Pick<IconOptions, 'createFsSearchRuntime' | 'openchamberDataDir'>
   & Required<Pick<SessionOptions, 'validateDirectoryPath' | 'waitForOpenCodeReady' | 'emitSessionCreatedEvent'>>
@@ -92,7 +92,10 @@ export type RouteDependencies =
     onExtensionSessionEventsChanged?: () => void | Promise<void>;
     onExtensionWaitsChanged?: () => void | Promise<void>;
     extensionNotificationChannels?: ReturnType<typeof createExtensionNotificationChannels> | null;
+    guestNotifier?: GuestOptions['guestNotifier'];
     getOpenCodePluginDelivery?: NonNullable<NonNullable<GuestOptions['opencodePlugins']>['delivery']>;
+    getOpenCodePluginSecretSupport?: () => boolean | null;
+    refreshManagedConfig?: NonNullable<GuestOptions['opencodePlugins']>['refreshManagedConfig'];
     builtInExtensionsDir?: string | undefined;
     customThemesDir?: string | null;
     getOwnPorts: Parameters<typeof registerDevServerRoutes>[1]['getOwnPorts'];
@@ -108,7 +111,7 @@ export type RouteDependencies =
     isAgentMemoryEnabled: NonNullable<Parameters<typeof registerAgentMemoryRoutes>[1]['isAgentMemoryEnabled']>;
     sessionKnowledgeRuntime: Parameters<typeof registerSessionKnowledgeRoutes>[1]['sessionKnowledgeRuntime'];
     openChamberSessionService: NonNullable<SessionOptions['sessionService']>;
-    openChamberControlService: Parameters<typeof registerOpenChamberControlRoutes>[1]['controlService'];
+    openChamberControlService: Parameters<typeof registerOpenChamberControlRoutes>[1]['controlService'] & Pick<NonNullable<GuestOptions['workflowReads']>, 'resolveSessionDirectory'>;
     sessionFoldersStore?: SessionFoldersStore;
     getOpenChamberEventClients: () => Set<EventClient>;
     writeSseEvent: ReturnType<typeof createNotificationEmitterRuntime>['writeSseEvent'];
@@ -123,4 +126,5 @@ export type RouteDependencies =
     routingRuntime: Parameters<typeof registerRoutingRoutes>[1];
     globalEventHub: GlobalMessageStreamHub | null;
     workflowRuntime?: Parameters<typeof registerWorkflowRoutes>[1] | null;
+    guestWorkflowScope?: Pick<NonNullable<GuestOptions['workflowReads']>, 'resolveProjectId' | 'isEnabled'>;
   };
