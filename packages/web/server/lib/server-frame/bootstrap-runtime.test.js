@@ -26,6 +26,7 @@ describe('bootstrap runtime OpenChamber version wiring', () => {
       process: {},
       openchamberVersion: '1.21.0-j2k.7',
       sessionRuntime,
+      remoteClientAuthRuntime: { authenticateBearerToken: vi.fn() },
       fs: {},
       os: {},
       path: {},
