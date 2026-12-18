@@ -15,7 +15,7 @@ try {
 }
 
 test('section editor preserves independent activity bounds and work state', {
-  skip: !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
+  skip: process.env.OPENCHAMBER_SKIP_BROWSER_TESTS === '1' ? 'OPENCHAMBER_SKIP_BROWSER_TESTS=1 (J2K release gates)' : !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
 }, async () => {
   const fixture = createFixtureDir('sidebar-section-exclusions');
   let server;

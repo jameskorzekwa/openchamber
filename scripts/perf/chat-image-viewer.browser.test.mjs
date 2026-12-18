@@ -167,7 +167,7 @@ async function withBrowser(run) {
 const relative = (point, box) => ({ x: (point.x - box.left) / box.width, y: (point.y - box.top) / box.height });
 
 test('the card zooms with Ctrl + wheel around the pointer, pans and steps with the keyboard, and steps through the strip', {
-  skip: !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
+  skip: process.env.OPENCHAMBER_SKIP_BROWSER_TESTS === '1' ? 'OPENCHAMBER_SKIP_BROWSER_TESTS=1 (J2K release gates)' : !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
 }, async () => {
   await withBrowser(async (page, url) => {
     await page.open(url, { width: 1407, height: 900, mobile: false }, { images: GALLERY, isMobile: false });
@@ -240,7 +240,7 @@ test('the card zooms with Ctrl + wheel around the pointer, pans and steps with t
 });
 
 test('on a phone a pinch zooms, a tap hides the bar, a sideways swipe pages and stops at the ends, and a long swipe down closes', {
-  skip: !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
+  skip: process.env.OPENCHAMBER_SKIP_BROWSER_TESTS === '1' ? 'OPENCHAMBER_SKIP_BROWSER_TESTS=1 (J2K release gates)' : !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
 }, async () => {
   await withBrowser(async (page, url) => {
     const pendingShareSheet = `(() => {
@@ -323,7 +323,7 @@ test('on a phone a pinch zooms, a tap hides the bar, a sideways swipe pages and 
 });
 
 test('on a tablet the card pages by swipe and a picture swiped away and back sits in its frame again', {
-  skip: !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
+  skip: process.env.OPENCHAMBER_SKIP_BROWSER_TESTS === '1' ? 'OPENCHAMBER_SKIP_BROWSER_TESTS=1 (J2K release gates)' : !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
 }, async () => {
   await withBrowser(async (page, url) => {
     const icons = [{ width: 64, height: 64, filename: 'first.png' }, { width: 64, height: 64, filename: 'second.png' }];
