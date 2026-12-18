@@ -112,6 +112,23 @@ const packagedFixture = (t) => {
   };
 };
 
+// The vibrancy addon needs Apple's compiler. macOS runs the real build; other
+// hosts record the call and write a placeholder addon.
+const stubVibrancyCompiler = (t) => {
+  if (process.platform === 'darwin') return null;
+  const modulePath = require.resolve('./build-mac-vibrancy.cjs');
+  require(modulePath);
+  const cached = require.cache[modulePath];
+  const original = cached.exports;
+  const calls = [];
+  cached.exports = (directory, arch) => {
+    calls.push([directory, arch]);
+    fs.writeFileSync(path.join(directory, 'mac-vibrancy.node'), '');
+  };
+  t.after(() => { cached.exports = original; });
+  return calls;
+};
+
 for (const j2kBuild of [false, true]) {
   test(`after-pack writes the ${j2kBuild ? 'J2K' : 'upstream'} feed into a validated macOS package`, async (t) => {
     const previous = process.env.OPENCHAMBER_J2K_DESKTOP_BUILD;
@@ -121,7 +138,10 @@ for (const j2kBuild of [false, true]) {
       else process.env.OPENCHAMBER_J2K_DESKTOP_BUILD = previous;
     });
     const { context, resourcesPath, executablePath } = packagedFixture(t);
+    const vibrancyBuilds = stubVibrancyCompiler(t);
     await afterPack(context);
+    if (vibrancyBuilds) assert.deepEqual(vibrancyBuilds, [[resourcesPath, 'x64']]);
+    assert.ok(fs.existsSync(path.join(resourcesPath, 'mac-vibrancy.node')));
     assert.deepEqual(
       YAML.parse(fs.readFileSync(path.join(resourcesPath, 'app-update.yml'), 'utf8')),
       j2kBuild ? J2K_MACOS_APP_UPDATE_CONFIG : DEFAULT_APP_UPDATE_CONFIG,

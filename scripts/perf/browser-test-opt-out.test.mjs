@@ -95,8 +95,9 @@ test('the browser regressions are found', () => {
   assert.ok(browserTests.length >= 5, `found ${browserTests.join(', ')}`);
 });
 
-// Each unflagged file waits out the 15-second endpoint timeout; run them together.
-describe('OPENCHAMBER_SKIP_BROWSER_TESTS', { concurrency: true }, () => {
+// Each unflagged test waits out the 15-second endpoint timeout; run files together,
+// but bounded: each one starts its own dev server, and one per core exhausts memory.
+describe('OPENCHAMBER_SKIP_BROWSER_TESTS', { concurrency: 3 }, () => {
   test('a descendant left behind by a runner that exits is ended with its group', { skip, timeout: 30_000 }, async (t) => {
     const result = await withFakeChrome(hungRun, false, { env: { FIXTURE_MODE: 'exit' }, signal: t.signal });
     assert.equal(result.error, undefined);
@@ -154,7 +155,10 @@ for (const file of browserTests) {
     assert.equal(launches, '', 'Chrome was not launched');
     assert.equal(code, 0, output);
     assert.match(output, /^ok 1 - .* # SKIP OPENCHAMBER_SKIP_BROWSER_TESTS=1/m);
-    assert.match(output, /^# skipped 1$/m);
+    // A file may hold several tests: every one of them must have skipped.
+    const total = output.match(/^# tests (\d+)$/m)?.[1];
+    assert.ok(Number(total) >= 1, output);
+    assert.equal(output.match(/^# skipped (\d+)$/m)?.[1], total, output);
     assert.match(output, /^# fail 0$/m);
   });
 
