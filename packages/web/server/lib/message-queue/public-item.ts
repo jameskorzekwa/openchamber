@@ -24,6 +24,6 @@ export const toPublicItem = (item: QueuedItem): PublicQueuedItem => {
   }
   publicItem.sendConfig = { ...item.sendConfig };
   if (item.goal) publicItem.goal = { ...item.goal };
-  if (item.scheduledTask) publicItem.scheduledTask = { ...item.scheduledTask };
+  if (item.scheduledTask) publicItem.scheduledTask = { projectId: item.scheduledTask.projectId, taskId: item.scheduledTask.taskId };
   return Object.assign(publicItem, { attachments: publicItem.attachments, sendConfig: publicItem.sendConfig });
 };
