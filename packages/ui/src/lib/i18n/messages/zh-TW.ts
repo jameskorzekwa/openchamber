@@ -2268,6 +2268,7 @@ export const dict: Record<I18nKey, string> = {
   'header.actions.terminalPanelWithShortcut': '終端機面板（{shortcut}）',
   'chat.recap.aria': '工作階段回顧',
   'chat.recap.label': '回顧：',
+  'chat.sessionError.policy': '供應商已封鎖此回覆。如要處理其他工作，請開啟不含這段對話的新工作階段。檔案會留在原處。',
   'chat.sessionError.title': 'OpenCode 停止了本次回覆',
   'chat.sessionError.noDetails': 'OpenCode 未回報任何詳情。狀態報告會列出最近的錯誤。',
   'chat.sessionError.showStatus': '顯示診斷時間軸',

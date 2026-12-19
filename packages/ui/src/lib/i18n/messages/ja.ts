@@ -2287,6 +2287,7 @@ export const dict: Record<I18nKey, string> = {
   'header.actions.terminalPanelWithShortcut': 'ターミナルパネル（{shortcut}）',
   'chat.recap.aria': 'セッションの要約',
   'chat.recap.label': '要約:',
+  'chat.sessionError.policy': 'プロバイダーがこの応答をブロックしました。別の作業には、この会話を引き継がない新しいセッションを開始してください。ファイルはそのまま残ります。',
   'chat.sessionError.title': 'OpenCode がこの返答を停止しました',
   'chat.sessionError.noDetails': 'OpenCode から詳細は報告されませんでした。ステータスレポートで最近のエラーを確認できます。',
   'chat.sessionError.showStatus': '診断タイムラインを表示',

@@ -2251,6 +2251,7 @@ export const dict: LocaleDictionary = {
   "header.actions.terminalPanelWithShortcut": "Panel do terminal ({shortcut})",
   "chat.recap.aria": "Resumo da sesión",
   "chat.recap.label": "Resumo:",
+  "chat.sessionError.policy": "O provedor bloqueou esta resposta. Para outras tarefas, inicia unha sesión nova sen esta conversa. Os ficheiros quedan no seu sitio.",
   "chat.sessionError.title": "OpenCode detivo esta resposta",
   "chat.sessionError.noDetails": "OpenCode non informou de detalles. O informe de estado amosa os erros recentes.",
   "chat.sessionError.showStatus": "Amosar a cronoloxía de diagnóstico",
