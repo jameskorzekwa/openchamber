@@ -7,6 +7,13 @@ The transcript is the engine's list (`components/chat/engine/transcriptList.ts`,
 - Reading-position memory is scoped to runtime, directory and session. A
   session left at its live end has no remembered anchor and reopens at the end;
   missing geometry during detach preserves an existing anchor.
+- A reader the follow stopped at the start of a long reply, who then leaves
+  without scrolling, counts as at the end: the stop is not a place they chose.
+  Any scroll of their own, up or down by wheel, touch or key, or a message
+  link, makes the position theirs and it is remembered. Hiding the list while
+  its session stays open (the expanded composer on desktop) is not leaving: a
+  list rebuilt after it returns to the stop. The desktop storage
+  key is `v2` because `v1` records also hold stops and unread landings.
 - Electron saves the bounded reading anchors in the renderer profile. The
   desktop storage-flush event captures the visible transcript before its
   window goes away, so a new renderer can restore the same message and offset.
@@ -139,7 +146,15 @@ iOS and iPadOS WebKit keep the native smooth scroll (`native` in `followGlide.ts
 
 A turn's work folds by itself as the turn ends. The close motion animates the rows under the fold's header up by the folded height. When the header is above the viewport, those rows include the one the reader is on: a reader the follow had stopped at the start of a long answer saw that start slide off the top (189 px in a stand run with `perf/agent-20tools-300cps`). Without the motion the list moves `scrollTop` by the folded height in the same frame, as it does for any row above the reader that changes size, and the answer's heading stayed 16 px under the top. `useFoldMotion` therefore captures no motion for such a fold (`foldsAboveReader`); a fold whose header is on screen, or one the reader closes, keeps it.
 
-### Why a session with unread replies opens at the first one
+### Why a session with unread replies can open at the first one
+
+`openAtFirstUnreadReply` (Settings > Chat > Reading) decides this, and it is
+off by default in this fork: a session opens at its newest message, or at the
+remembered position of a reader who had scrolled up. Sessions here run for many
+turns while nobody watches, and a session never viewed counts all of them as
+unread, so the first unread reply was often far above the newest message. The
+entry reads the setting once; changing it moves no open session. The rest of
+this section describes the setting turned on.
 
 A reply often finishes while the reader is in another session. Opened at its
 end, a reply longer than the screen put them in the middle of new text with no

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { findWaitingPage, isFollowReleaseKey, isMiddleButtonPan, nestedScrollableConsumesWheelUp } from './timelineScrollIntent';
+import { findWaitingPage, isFollowReleaseKey, isMiddleButtonPan, isReadOnKey, nestedScrollableConsumesWheelUp } from './timelineScrollIntent';
 
 const key = (
     k: string,
@@ -20,6 +20,20 @@ describe('isFollowReleaseKey', () => {
         expect(isFollowReleaseKey(key('Home', { ctrlKey: true }))).toBe(false);
         expect(isFollowReleaseKey(key('ArrowUp', { metaKey: true }))).toBe(false);
         expect(isFollowReleaseKey(key('ArrowUp', { altKey: true }))).toBe(false);
+    });
+});
+
+describe('isReadOnKey', () => {
+    test('downward navigation keys read on, upward and modified ones do not', () => {
+        const restore = installDomGlobals();
+        try {
+            for (const k of ['ArrowDown', 'PageDown', 'End', ' ']) expect(isReadOnKey({ ...key(k), target: null })).toBe(true);
+            for (const k of ['ArrowUp', 'PageUp', 'Home', 'Enter']) expect(isReadOnKey({ ...key(k), target: null })).toBe(false);
+            expect(isReadOnKey({ ...key(' ', { shiftKey: true }), target: null })).toBe(false);
+            expect(isReadOnKey({ ...key('End', { metaKey: true }), target: null })).toBe(false);
+        } finally {
+            restore();
+        }
     });
 });
 

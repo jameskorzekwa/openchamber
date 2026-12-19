@@ -2608,6 +2608,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.keepEarlierRepliesInfo': "Le risposte sostituite da un aggiornamento in background più recente restano complete invece di comprimersi in una riga.",
   'settings.openchamber.visual.field.keepStepNotes': "Mantieni il testo tra i passaggi",
   'settings.openchamber.visual.field.keepStepNotesInfo': "Mostra ciò che l'agente scrive tra i suoi passaggi, mentre lavora e dopo la risposta. Comandi e ragionamento si comprimono comunque.",
+  'settings.openchamber.visual.field.openAtFirstUnreadReply': 'Apri alla prima risposta non letta',
+  'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo': 'Una sessione con risposte non lette si apre all’inizio della prima. Se disattivato, si apre al messaggio più recente, o dove ti eri fermato se avevi scorso verso l’alto.',
   'settings.openchamber.visual.field.expandAllSteps': "Mantieni aperti tutti i passaggi",
   'settings.openchamber.visual.field.expandAllStepsInfo': "Ogni turno mostra tutti i suoi passaggi, aperti. Alt-clic sull'intestazione di un turno fa lo stesso per un solo turno.",
   'settings.openchamber.visual.field.showTurnChangedFiles': "Mostra i file modificati per i turni completati",

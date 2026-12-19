@@ -2665,6 +2665,8 @@ export const settingsDict = {
   "settings.openchamber.visual.field.keepEarlierRepliesInfo": "As respostas que substituíu unha actualización en segundo plano máis recente amósanse completas en lugar de pregarse nunha liña.",
   "settings.openchamber.visual.field.keepStepNotes": "Manter o texto entre pasos",
   "settings.openchamber.visual.field.keepStepNotesInfo": "Amosa o que o axente escribe entre os seus pasos, mentres traballa e despois da resposta. As ordes e o razoamento séguense pregando.",
+  "settings.openchamber.visual.field.openAtFirstUnreadReply": "Abrir na primeira resposta sen ler",
+  "settings.openchamber.visual.field.openAtFirstUnreadReplyInfo": "Unha sesión con respostas sen ler ábrese ao comezo da primeira. Se está desactivado, ábrese na mensaxe máis recente, ou onde quedaches se te desprazaras cara arriba.",
   "settings.openchamber.visual.field.expandAllSteps": "Manter todos os pasos abertos",
   "settings.openchamber.visual.field.expandAllStepsInfo": "Cada quenda amosa todos os seus pasos, abertos. Alt-clic na cabeceira dunha quenda fai o mesmo para esa quenda.",
   "settings.openchamber.visual.field.showTurnChangedFiles": "Amosar os ficheiros cambiados nas quendas completadas",

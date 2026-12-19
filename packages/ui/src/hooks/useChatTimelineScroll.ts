@@ -3,6 +3,7 @@ import { onNextFrame } from '@/lib/timing/onNextFrame';
 import React from 'react';
 
 import { MessageFreshnessDetector } from '@/lib/messageFreshness';
+import { useUIStore } from '@/stores/useUIStore';
 import { useActiveTurnSpy } from './useActiveTurnSpy';
 import { cancelWhenLayoutSettled, isLayoutAnimating, onLayoutAnimationStart, onWidthDragStart, runWhenLayoutSettled } from '@/lib/layoutAnimation';
 import { createKeyboardFollowGlide, type KeyboardFollowGlide } from '@/components/chat/lib/scroll/keyboardFollowGlide';
@@ -11,6 +12,7 @@ import { retireScrollContent } from '@/components/chat/lib/scroll/retireScrollCo
 import {
     ANCHOR_HOLD_MAX_FRAMES,
     ANCHOR_HOLD_STABLE_FRAMES,
+    captureMessageViewportAnchor,
     highlightLinkedMessage,
     messageFocusTarget,
     unreadStartTarget,
@@ -49,6 +51,7 @@ import {
 import { followScrollBehavior, pinEndAtRest, resolvePageRevealTarget } from '@/components/chat/lib/scroll/followScroll';
 import {
     isFollowReleaseKey,
+    isReadOnKey,
     isMiddleButtonPan,
     nestedScrollableConsumesWheelUp,
     dispatchNavigationRelease,
@@ -264,13 +267,21 @@ export const useChatTimelineScroll = ({
         if (!sessionKey || handledEntryRef.current?.key !== sessionKey || restoreRef.current) return;
         const state = list?.getState();
         if (!state || state.scrollLength <= 0) return;
-        const atEnd = (modeRef.current === 'following-end' && isAtEndRef.current)
+        const stoppedByFollow = followStoppedAtGenerationRef.current === userGenerationRef.current;
+        const atEnd = stoppedByFollow
+            || (modeRef.current === 'following-end' && isAtEndRef.current)
             || resolveTimelineIsAtEnd(state);
         rememberSessionViewport(sessionKey, node, atEnd);
     }, []);
 
+    const heldStopRef = React.useRef<MessageViewportAnchor | null>(null);
     const captureOutgoingPosition = React.useCallback(() => {
-        if (scrollRef.current) rememberOutgoingPosition(scrollRef.current, listRef.current);
+        const node = scrollRef.current;
+        if (!node) return;
+        const stoppedInOpenSession = followStoppedAtGenerationRef.current === userGenerationRef.current
+            && listSessionKeyRef.current === currentSessionKeyRef.current;
+        heldStopRef.current = stoppedInOpenSession ? captureMessageViewportAnchor(node) : null;
+        rememberOutgoingPosition(node, listRef.current);
     }, [rememberOutgoingPosition]);
 
     React.useEffect(() => captureScrollOnStorageFlush(captureOutgoingPosition), [captureOutgoingPosition]);
@@ -345,6 +356,7 @@ export const useChatTimelineScroll = ({
         clearGoToBottomReasserts();
         modeRef.current = 'free-scrolling';
         liveFollowGenerationRef.current = null;
+        followStoppedAtGenerationRef.current = null;
         liveFollowRef.current?.halt();
         isAtEndRef.current = false;
         userOwnsScrollRef.current = true;
@@ -812,6 +824,9 @@ export const useChatTimelineScroll = ({
         };
         const handleKeyDown = (event: KeyboardEvent) => {
             if (isFollowReleaseKey(event) && canScrollUp()) gesture();
+            else if (isReadOnKey(event) && followStoppedAtGenerationRef.current === userGenerationRef.current) {
+                followStoppedAtGenerationRef.current = null;
+            }
         };
         const stopFrameScroll = onFrameScroll(scrollNode, (direction) => {
             if ((direction === 'up' || !isAtEndRef.current) && canScrollUp()) gesture();
@@ -879,13 +894,19 @@ export const useChatTimelineScroll = ({
 
     const lastSessionKeyRef = React.useRef<string | null>(null);
     React.useLayoutEffect(() => {
-        if (!currentSessionId || !currentSessionKey || currentSessionKey === lastSessionKeyRef.current) {
+        if (!currentSessionId || !currentSessionKey) {
+            if (followStoppedAtGenerationRef.current === userGenerationRef.current) {
+                lastSessionKeyRef.current = null;
+                handledEntryRef.current = null;
+            }
             return;
         }
+        if (currentSessionKey === lastSessionKeyRef.current) return;
         lastSessionKeyRef.current = currentSessionKey;
         MessageFreshnessDetector.getInstance().recordSessionStart(currentSessionId);
         restoreRef.current?.cancel();
         restoredEntryKeyRef.current = null;
+        heldStopRef.current = null;
         releaseMessageFocusOutside(currentSessionId, pinned);
         if (!pinned) releaseWaitingPageRevealOutside(currentSessionId);
         linkServedRef.current = null;
@@ -908,14 +929,18 @@ export const useChatTimelineScroll = ({
             const linkRequest = peekMessageFocus(currentSessionIdRef.current, pinned);
             if (linkRequest?.messageId === null) goToBottom('instant', { takeViewport: true });
             const pageRequested = !pinned && isWaitingPageRevealPending(currentSessionIdRef.current);
-            const remembered = pageRequested ? null : readSessionScrollPosition(currentSessionKey);
+            const heldStop = rebuilt && !pageRequested ? heldStopRef.current : null;
+            heldStopRef.current = null;
+            const remembered = pageRequested ? null : heldStop ?? readSessionScrollPosition(currentSessionKey);
+            const opensAtUnread = !pageRequested && useUIStore.getState().openAtFirstUnreadReply;
             const target: PositionTarget | null = linkRequest
                 ? messageFocusTarget(linkRequest, scrollNode)
-                : (pageRequested ? null : unreadStartTarget(messageListRef.current?.unreadReplyStart?.(), listRef.current?.getState(), scrollNode, listFooterSizeRef.current))
+                : (!opensAtUnread ? null : unreadStartTarget(messageListRef.current?.unreadReplyStart?.(), listRef.current?.getState(), scrollNode, listFooterSizeRef.current))
                     ?? (remembered ? { kind: 'remembered', anchor: remembered } : null);
-            lateUnreadRef.current = linkRequest || pageRequested || target?.kind === 'unread' || sessionIsWorkingRef.current ? null : { key: currentSessionKey, generation: userGenerationRef.current };
+            lateUnreadRef.current = linkRequest || !opensAtUnread || target?.kind === 'unread' || sessionIsWorkingRef.current ? null : { key: currentSessionKey, generation: userGenerationRef.current };
             if (target && showPositionTarget(target, scrollNode, currentSessionKey, revealGate, releaseReveal)) {
                 restoredEntryKeyRef.current = currentSessionKey;
+                if (heldStop && target.anchor === heldStop) followStoppedAtGenerationRef.current = userGenerationRef.current;
                 return () => releaseReveal?.();
             }
             if (rebuilt && !target) scrollNode.scrollTop = scrollNode.scrollHeight - scrollNode.clientHeight;

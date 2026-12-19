@@ -2608,6 +2608,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.keepEarlierRepliesInfo': 'Antworten, die ein neueres Hintergrund-Update ersetzt hat, bleiben vollständig sichtbar, statt zu einer Zeile zu werden.',
   'settings.openchamber.visual.field.keepStepNotes': 'Text zwischen Schritten behalten',
   'settings.openchamber.visual.field.keepStepNotesInfo': 'Zeigt, was der Agent zwischen seinen Schritten schreibt, während er arbeitet und nach der Antwort. Befehle und Denkprozesse werden weiterhin eingeklappt.',
+  'settings.openchamber.visual.field.openAtFirstUnreadReply': 'Bei der ersten ungelesenen Antwort öffnen',
+  'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo': 'Eine Sitzung mit ungelesenen Antworten öffnet sich am Anfang der ersten davon. Wenn aus, öffnet sie sich bei der neuesten Nachricht oder dort, wo du aufgehört hast, falls du nach oben gescrollt hattest.',
   'settings.openchamber.visual.field.expandAllSteps': 'Alle Schritte geöffnet lassen',
   'settings.openchamber.visual.field.expandAllStepsInfo': 'Jeder Durchgang zeigt alle seine Schritte geöffnet. Alt-Klick auf die Kopfzeile eines Durchgangs macht dasselbe für diesen einen Durchgang.',
   'settings.openchamber.visual.field.showTurnChangedFiles': 'Geänderte Dateien für abgeschlossene Züge anzeigen',
