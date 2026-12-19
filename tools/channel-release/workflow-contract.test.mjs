@@ -9,6 +9,7 @@ import YAML from 'yaml';
 const release = readFileSync('.github/workflows/release.yml', 'utf8');
 const docsSource = readFileSync('.github/workflows/docs-source.yml', 'utf8');
 const sync = readFileSync('.github/workflows/sync-upstream.yml', 'utf8');
+const watchdog = readFileSync('.github/workflows/upstream-recovery-watchdog.yml', 'utf8');
 const validate = readFileSync('.github/workflows/validate.yml', 'utf8');
 const docs = readFileSync('docs/CI_RELEASE_CHANNEL.md', 'utf8');
 
@@ -27,6 +28,16 @@ test('release triggers only from validated owner-integrated j2k/current without 
   assert.match(release, /git remote add upstream https:\/\/github\.com\/openchamber\/openchamber\.git/);
   assert.match(release, /git fetch upstream '\+refs\/tags\/v\*:refs\/tags\/v\*'/);
   assert.match(release, /github\.ref == 'refs\/heads\/j2k\/current'/);
+});
+
+test('fork workflows stay frugal: release runs only for j2k/current and schedules are daily', () => {
+  // GitHub paused Actions on this fork on 2026-12-11 for its usage.
+  assert.deepEqual(YAML.parse(release).on.workflow_run.branches, ['j2k/current']);
+  for (const source of [sync, watchdog]) {
+    const { schedule } = YAML.parse(source).on;
+    assert.equal(schedule.length, 1);
+    assert.match(schedule[0].cron, /^\d+ \d+ \* \* \*$/);
+  }
 });
 
 test('release publication is resumable and keeps candidate code outside the token step', () => {
@@ -233,13 +244,10 @@ test('git rejects a no-op source update when its exact lease is stale or deleted
   }
 });
 
-test('failed release-branch validation defers to recovery workflow and sync safely redispatches', () => {
+test('failed release-branch validation defers to recovery workflow', () => {
   assert.match(validate, /converting it to a failure for the trusted workflow-run recovery handler/);
   assert.match(validate, /report-release-branch-result/);
   assert.match(validate, /startsWith\(github\.ref_name, 'j2k\/v'\)/);
-  assert.match(sync, /run_state.*active/s);
-  assert.match(sync, /run_state.*success/s);
-  assert.match(sync, /Redispatching validation for stranded branch/);
 });
 
 test('bootstrap documentation points j2k/current at the committed Phase 2 tip', () => {

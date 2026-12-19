@@ -1,8 +1,8 @@
 name: J2K Recovery Watchdog
 on:
   schedule:
-    # Every 3 hours, half past, between bee2's hourly reconciliation ticks.
-    - cron: '30 */3 * * *'
+    # Daily, half past, between bee2's hourly reconciliation ticks.
+    - cron: '30 13 * * *'
   workflow_dispatch:
 permissions:
   contents: read
