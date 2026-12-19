@@ -50,6 +50,7 @@ import {
 import { followScrollBehavior, pinEndAtRest, resolvePageRevealTarget } from '@/components/chat/lib/scroll/followScroll';
 import {
     isFollowReleaseKey,
+    isReadOnKey,
     isMiddleButtonPan,
     nestedScrollableConsumesWheelUp,
     dispatchNavigationRelease,
@@ -265,7 +266,9 @@ export const useChatTimelineScroll = ({
         if (!sessionKey || handledEntryRef.current?.key !== sessionKey || restoreRef.current) return;
         const state = list?.getState();
         if (!state || state.scrollLength <= 0) return;
-        const atEnd = (modeRef.current === 'following-end' && isAtEndRef.current)
+        const stoppedByFollow = followStoppedAtGenerationRef.current === userGenerationRef.current;
+        const atEnd = stoppedByFollow
+            || (modeRef.current === 'following-end' && isAtEndRef.current)
             || resolveTimelineIsAtEnd(state);
         rememberSessionViewport(sessionKey, node, atEnd);
     }, []);
@@ -346,6 +349,7 @@ export const useChatTimelineScroll = ({
         clearGoToBottomReasserts();
         modeRef.current = 'free-scrolling';
         liveFollowGenerationRef.current = null;
+        followStoppedAtGenerationRef.current = null;
         liveFollowRef.current?.halt();
         isAtEndRef.current = false;
         userOwnsScrollRef.current = true;
@@ -813,6 +817,9 @@ export const useChatTimelineScroll = ({
         };
         const handleKeyDown = (event: KeyboardEvent) => {
             if (isFollowReleaseKey(event) && canScrollUp()) gesture();
+            else if (isReadOnKey(event) && followStoppedAtGenerationRef.current === userGenerationRef.current) {
+                followStoppedAtGenerationRef.current = null;
+            }
         };
         const stopFrameScroll = onFrameScroll(scrollNode, (direction) => {
             if ((direction === 'up' || !isAtEndRef.current) && canScrollUp()) gesture();
@@ -880,9 +887,14 @@ export const useChatTimelineScroll = ({
 
     const lastSessionKeyRef = React.useRef<string | null>(null);
     React.useLayoutEffect(() => {
-        if (!currentSessionId || !currentSessionKey || currentSessionKey === lastSessionKeyRef.current) {
+        if (!currentSessionId || !currentSessionKey) {
+            if (followStoppedAtGenerationRef.current === userGenerationRef.current) {
+                lastSessionKeyRef.current = null;
+                handledEntryRef.current = null;
+            }
             return;
         }
+        if (currentSessionKey === lastSessionKeyRef.current) return;
         lastSessionKeyRef.current = currentSessionKey;
         MessageFreshnessDetector.getInstance().recordSessionStart(currentSessionId);
         restoreRef.current?.cancel();
