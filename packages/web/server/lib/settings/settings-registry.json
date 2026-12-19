@@ -543,6 +543,9 @@
     "keepStepNotes": {
       "scope": "profile"
     },
+    "openAtFirstUnreadReply": {
+      "scope": "profile"
+    },
     "expandAllSteps": {
       "scope": "profile"
     },

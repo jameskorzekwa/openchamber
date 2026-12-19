@@ -129,8 +129,8 @@ height estimates.
   whose view mounts twice while it opens read its own fresh view as the
   watermark and showed nothing unread. `unreadReply.ts` names the first row of
   the first turn answered since that watermark for the entry landing
-  (`lib/scroll/DOCUMENTATION.md`, "Why a session with unread replies opens at
-  the first one").
+  (`lib/scroll/DOCUMENTATION.md`, "Why a session with unread replies can open
+  at the first one").
 - A report that wakes the agent after an answer opens the turn it starts, also
   when its call has a row of its own, so the turn's duration starts at the wake.
   A session result or workflow report the agent picks up while it works is a

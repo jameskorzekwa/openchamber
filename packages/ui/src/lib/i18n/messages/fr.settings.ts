@@ -2857,6 +2857,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.keepEarlierRepliesInfo': 'Les réponses remplacées par une mise à jour en arrière-plan plus récente restent entières au lieu de se replier sur une ligne.',
   'settings.openchamber.visual.field.keepStepNotes': 'Garder le texte entre les étapes',
   'settings.openchamber.visual.field.keepStepNotesInfo': 'Affiche ce que l’agent écrit entre ses étapes, pendant qu’il travaille et après la réponse. Les commandes et la réflexion restent repliées.',
+  'settings.openchamber.visual.field.openAtFirstUnreadReply': 'Ouvrir à la première réponse non lue',
+  'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo': 'Une session avec des réponses non lues s’ouvre au début de la première. Si l’option est désactivée, elle s’ouvre au message le plus récent, ou là où vous vous étiez arrêté si vous aviez fait défiler vers le haut.',
   'settings.openchamber.visual.field.expandAllSteps': 'Garder toutes les étapes ouvertes',
   'settings.openchamber.visual.field.expandAllStepsInfo': 'Chaque tour affiche toutes ses étapes, ouvertes. Alt-clic sur l’en-tête d’un tour fait de même pour ce tour.',
   'settings.openchamber.visual.field.showTurnChangedFiles': 'Afficher les fichiers modifiés pour les tours terminés',

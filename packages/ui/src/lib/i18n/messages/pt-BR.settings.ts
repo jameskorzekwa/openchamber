@@ -2722,6 +2722,8 @@ export const settingsDict = {
   "settings.openchamber.visual.field.keepEarlierRepliesInfo": "Respostas substituídas por uma atualização mais recente em segundo plano ficam completas em vez de se recolherem em uma linha.",
   "settings.openchamber.visual.field.keepStepNotes": "Manter o texto entre etapas",
   "settings.openchamber.visual.field.keepStepNotesInfo": "Mostra o que o agente escreve entre suas etapas, enquanto trabalha e depois da resposta. Comandos e raciocínio continuam recolhidos.",
+  "settings.openchamber.visual.field.openAtFirstUnreadReply": "Abrir na primeira resposta não lida",
+  "settings.openchamber.visual.field.openAtFirstUnreadReplyInfo": "Uma sessão com respostas não lidas abre no início da primeira. Quando desativado, abre na mensagem mais recente, ou onde você parou se tinha rolado para cima.",
   "settings.openchamber.visual.field.expandAllSteps": "Manter todas as etapas abertas",
   "settings.openchamber.visual.field.expandAllStepsInfo": "Cada turno mostra todas as suas etapas, abertas. Alt-clique no cabeçalho de um turno faz o mesmo para esse turno.",
   "settings.openchamber.visual.field.showTurnChangedFiles": "Mostrar arquivos alterados em turnos concluídos",

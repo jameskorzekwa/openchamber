@@ -361,6 +361,7 @@ export interface UIStore {
   showTurnChangedFiles: boolean;
   keepEarlierReplies: boolean;
   keepStepNotes: boolean;
+  openAtFirstUnreadReply: boolean;
   expandAllSteps: boolean;
   timeFormatPreference: TimeFormatPreference;
   weekStartPreference: WeekStartPreference;
@@ -656,6 +657,7 @@ export interface UIStore {
   setShowTurnChangedFiles: (value: boolean) => void;
   setKeepEarlierReplies: (value: boolean) => void;
   setKeepStepNotes: (value: boolean) => void;
+  setOpenAtFirstUnreadReply: (value: boolean) => void;
   setExpandAllSteps: (value: boolean) => void;
   setTimeFormatPreference: (value: TimeFormatPreference) => void;
   setWeekStartPreference: (value: WeekStartPreference) => void;
