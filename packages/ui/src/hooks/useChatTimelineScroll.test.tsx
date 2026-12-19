@@ -11,6 +11,7 @@ import { readSessionScrollPosition, rememberSessionScrollPosition } from '@/comp
 import type { MessageViewportAnchor } from '@/components/chat/lib/scroll/messageViewportAnchor';
 import { markShownPlace } from '@/components/chat/lib/scroll/placeOnEntry';
 import { holdLayoutAnimation } from '@/lib/layoutAnimation';
+import { useUIStore } from '@/stores/useUIStore';
 
 let root: Root;
 let node: HTMLDivElement;
@@ -28,15 +29,16 @@ let loadLinkedHistory: NonNullable<Parameters<typeof useChatTimelineScroll>[0]['
 let contentLength: number;
 let lastRowBottom: number | null;
 let working: boolean;
-let unread: boolean;
 let dom: Window;
 let alignAnchor: (anchor: MessageViewportAnchor) => 'aligned' | 'moved' | 'missing';
+type ListHandle = NonNullable<Parameters<typeof useChatTimelineScroll>[0]['messageListRef']['current']>;
+let unreadStart: ReturnType<NonNullable<ListHandle['unreadReplyStart']>>;
 const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 function Harness() {
     scroll = useChatTimelineScroll({
         currentSessionId: sessionId, currentSessionKey: `runtime\n/repo\n${sessionId}`, composerOverlayHeight: 0,
-        messageListRef: { current: { alignViewportAnchor: (anchor) => alignAnchor(anchor), unreadReplyStart: () => (unread ? { anchor: { messageId: 'reply' }, index: 0 } : null) } }, sessionIsWorking: working,
+        messageListRef: { current: { alignViewportAnchor: (anchor) => alignAnchor(anchor), unreadReplyStart: () => unreadStart } }, sessionIsWorking: working,
         checkLinkedMessage,
         loadHistoryUntilMessage: (messageId, options) => {
             loads += 1;
@@ -79,7 +81,7 @@ const frame = async () => {
 
 beforeEach(() => {
     dom = new Window({ url: 'https://app.test' });
-    frames = new Map(); subscribers = new Set(); writes = 0; listOffsets = []; loads = 0; missing = 0; offeredHidden = []; sessionId = 'session'; checkLinkedMessage = undefined; contentLength = 2000; lastRowBottom = null; working = true; unread = false; alignAnchor = () => 'missing';
+    frames = new Map(); subscribers = new Set(); writes = 0; listOffsets = []; loads = 0; missing = 0; offeredHidden = []; sessionId = 'session'; checkLinkedMessage = undefined; contentLength = 2000; lastRowBottom = null; working = true; unreadStart = null; useUIStore.getState().setOpenAtFirstUnreadReply(false); alignAnchor = () => 'missing';
     loadLinkedHistory = async () => false;
     let nextFrame = 0;
     const request = (callback: FrameRequestCallback) => { frames.set(++nextFrame, callback); return nextFrame; };
@@ -690,7 +692,8 @@ test('a chat opened after one the reader had scrolled up in is held at its end',
 test('a reply that ends right after a press leaves the chat at the end it was shown at; a later entry opens the reply at its start', async () => {
     const aligned: string[] = [];
     alignAnchor = ({ messageId }) => { aligned.push(messageId); return 'aligned'; };
-    working = false; unread = true; lastRowBottom = 2000;
+    working = false; unreadStart = { anchor: { messageId: 'reply' }, index: 0 }; lastRowBottom = 2000;
+    useUIStore.getState().setOpenAtFirstUnreadReply(true);
     node.scrollTop = 1500;
     markShownPlace(node);
     await render('visible'); await frame();
@@ -705,7 +708,8 @@ test('a reply that ends right after a press leaves the chat at the end it was sh
 test('a reply that ends right after a press leaves the reader on the message the chat was shown at', async () => {
     const aligned: string[] = [];
     alignAnchor = ({ messageId }) => { aligned.push(messageId); return 'aligned'; };
-    working = false; unread = true; lastRowBottom = 2000;
+    working = false; unreadStart = { anchor: { messageId: 'reply' }, index: 0 }; lastRowBottom = 2000;
+    useUIStore.getState().setOpenAtFirstUnreadReply(true);
     const message = document.createElement('div');
     message.dataset.messageId = 'reading';
     message.getBoundingClientRect = () => new dom.DOMRect(0, 10, 100, 400);
@@ -833,4 +837,63 @@ test('a waiting page revealed after a stop keeps the question in view as the lis
     act(mutation);
     await frame();
     expect(node.scrollTop).toBe(1300);
+});
+
+describe('opening a session with an unread reply taller than the screen', () => {
+    const unreadTop = 200;
+    const longUnreadReply = () => {
+        lastRowBottom = 2000;
+        unreadStart = { anchor: { messageId: 'unread', rowKey: 'row' }, index: 0 };
+    };
+
+    beforeEach(() => {
+        working = false;
+        alignAnchor = () => { node.scrollTop = unreadTop; return 'aligned'; };
+    });
+    afterEach(() => {
+        useUIStore.getState().setOpenAtFirstUnreadReply(false);
+        rememberSessionScrollPosition('runtime\n/repo\nsession', null);
+    });
+
+    test('shows the newest message', async () => {
+        longUnreadReply();
+        await render('visible'); await frame();
+        expect(node.scrollTop).toBe(1500);
+        expect(scroll.userOwnsScroll).toBe(false);
+        expect(scroll.isPinned).toBe(true);
+    });
+
+    test('stays on the newest message when the unread reply loads after the list', async () => {
+        await render('visible'); await frame();
+        longUnreadReply();
+        act(() => scroll.onTimelineDataChange());
+        await frame();
+        expect(node.scrollTop).toBe(1500);
+        expect(scroll.userOwnsScroll).toBe(false);
+    });
+
+    test('returns to the place the reader had scrolled up to', async () => {
+        longUnreadReply();
+        const aligned: string[] = [];
+        alignAnchor = (anchor) => { aligned.push(anchor.messageId); node.scrollTop = unreadTop; return 'aligned'; };
+        rememberSessionScrollPosition('runtime\n/repo\nsession', { messageId: 'left-here', offsetTop: -10 });
+        await render('visible'); await frame();
+        expect(new Set(aligned)).toEqual(new Set(['left-here']));
+        expect(scroll.userOwnsScroll).toBe(true);
+    });
+
+    for (const loads of ['with the list', 'after the list'] as const) {
+        test(`starts at that reply when the setting asks for it and it loads ${loads}`, async () => {
+            useUIStore.getState().setOpenAtFirstUnreadReply(true);
+            if (loads === 'with the list') longUnreadReply();
+            await render('visible'); await frame();
+            if (loads === 'after the list') {
+                longUnreadReply();
+                act(() => scroll.onTimelineDataChange());
+                await frame();
+            }
+            expect(node.scrollTop).toBe(unreadTop);
+            expect(scroll.userOwnsScroll).toBe(true);
+        });
+    }
 });

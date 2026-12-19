@@ -495,6 +495,7 @@ const uiStorePersistOptions = {
     showTurnChangedFiles: state.showTurnChangedFiles,
     keepEarlierReplies: state.keepEarlierReplies,
     keepStepNotes: state.keepStepNotes,
+    openAtFirstUnreadReply: state.openAtFirstUnreadReply,
     expandAllSteps: state.expandAllSteps,
     timeFormatPreference: state.timeFormatPreference,
     weekStartPreference: state.weekStartPreference,

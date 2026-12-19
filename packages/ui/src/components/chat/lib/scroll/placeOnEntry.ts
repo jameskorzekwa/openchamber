@@ -3,6 +3,7 @@ import type { MessageListHandle } from '../../timeline/types';
 import { isAtRestEnd, pinEndAtRest } from './followScroll';
 import { captureMessageViewportAnchor, unreadStartTarget, type MessageViewportAnchor, type ViewportAnchorAlignment } from './messageViewportAnchor';
 import { readSessionScrollPosition } from './sessionScrollMemory';
+import { useUIStore } from '@/stores/useUIStore';
 
 const PLACE_PASSES = 4;
 const ALIGN_STEPS = 3;
@@ -42,8 +43,10 @@ export const alignOnEntry = (anchor: MessageViewportAnchor, list: Pick<TimelineL
 
 const place = (sessionKey: string, node: HTMLElement, list: TimelineListHandle, handle: MessageListHandle): 'end' | 'row' => {
     const footer = node.querySelector<HTMLElement>('[data-list-row="footer"]');
-    const anchor = unreadStartTarget(handle.unreadReplyStart?.(), list.getState(), node, footer?.offsetHeight ?? 0)?.anchor
-        ?? readSessionScrollPosition(sessionKey);
+    const unread = useUIStore.getState().openAtFirstUnreadReply
+        ? unreadStartTarget(handle.unreadReplyStart?.(), list.getState(), node, footer?.offsetHeight ?? 0)
+        : null;
+    const anchor = unread?.anchor ?? readSessionScrollPosition(sessionKey);
     if (!anchor) {
         pinEndAtRest(node);
         return 'end';
