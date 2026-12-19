@@ -139,7 +139,15 @@ iOS and iPadOS WebKit keep the native smooth scroll (`native` in `followGlide.ts
 
 A turn's work folds by itself as the turn ends. The close motion animates the rows under the fold's header up by the folded height. When the header is above the viewport, those rows include the one the reader is on: a reader the follow had stopped at the start of a long answer saw that start slide off the top (189 px in a stand run with `perf/agent-20tools-300cps`). Without the motion the list moves `scrollTop` by the folded height in the same frame, as it does for any row above the reader that changes size, and the answer's heading stayed 16 px under the top. `useFoldMotion` therefore captures no motion for such a fold (`foldsAboveReader`); a fold whose header is on screen, or one the reader closes, keeps it.
 
-### Why a session with unread replies opens at the first one
+### Why a session with unread replies can open at the first one
+
+`openAtFirstUnreadReply` (Settings > Chat > Reading) decides this, and it is
+off by default in this fork: a session opens at its newest message, or at the
+remembered position of a reader who had scrolled up. Sessions here run for many
+turns while nobody watches, and a session never viewed counts all of them as
+unread, so the first unread reply was often far above the newest message. The
+entry reads the setting once; changing it moves no open session. The rest of
+this section describes the setting turned on.
 
 A reply often finishes while the reader is in another session. Opened at its
 end, a reply longer than the screen put them in the middle of new text with no

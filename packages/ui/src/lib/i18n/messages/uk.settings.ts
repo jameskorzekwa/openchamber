@@ -2675,6 +2675,8 @@ export const settingsDict = {
   "settings.openchamber.visual.field.keepEarlierRepliesInfo": "Відповіді, які замінило новіше фонове оновлення, лишаються повністю, а не згортаються в один рядок.",
   "settings.openchamber.visual.field.keepStepNotes": "Лишати текст між кроками",
   "settings.openchamber.visual.field.keepStepNotesInfo": "Показує, що агент пише між кроками, поки він працює і після відповіді. Команди й міркування згортаються, як і раніше.",
+  "settings.openchamber.visual.field.openAtFirstUnreadReply": "Відкривати на першій непрочитаній відповіді",
+  "settings.openchamber.visual.field.openAtFirstUnreadReplyInfo": "Сесія з непрочитаними відповідями відкривається на початку першої з них. Якщо вимкнено, вона відкривається на найновішому повідомленні або там, де ви зупинилися, якщо прокрутили вгору.",
   "settings.openchamber.visual.field.expandAllSteps": "Тримати всі кроки розгорнутими",
   "settings.openchamber.visual.field.expandAllStepsInfo": "Кожен хід показує всі свої кроки розгорнутими. Alt-клік по заголовку ходу робить те саме для одного ходу.",
   "settings.openchamber.visual.field.showTurnChangedFiles": "Показати змінені файли для завершених ходів",

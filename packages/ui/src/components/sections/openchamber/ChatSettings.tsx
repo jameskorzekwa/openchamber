@@ -135,7 +135,9 @@ const MessagesTab: React.FC = () => {
   const keepEarlierReplies = useUIStore((state) => state.keepEarlierReplies);
   const setKeepEarlierReplies = useUIStore((state) => state.setKeepEarlierReplies);
   const keepStepNotes = useUIStore((state) => state.keepStepNotes);
+  const openAtFirstUnreadReply = useUIStore((state) => state.openAtFirstUnreadReply);
   const setKeepStepNotes = useUIStore((state) => state.setKeepStepNotes);
+  const setOpenAtFirstUnreadReply = useUIStore((state) => state.setOpenAtFirstUnreadReply);
   const expandAllSteps = useUIStore((state) => state.expandAllSteps);
   const setExpandAllSteps = useUIStore((state) => state.setExpandAllSteps);
   const showTurnChangedFiles = useUIStore((state) => state.showTurnChangedFiles);
@@ -300,6 +302,17 @@ const MessagesTab: React.FC = () => {
             label={t('settings.openchamber.visual.field.promptNavigatorEnabled')}
             ariaLabel={t('settings.openchamber.visual.field.promptNavigatorEnabledAria')}
             settingsItem="chat.prompt-navigator"
+          />
+          <SettingsCheckboxRow
+            checked={openAtFirstUnreadReply}
+            onChange={(enabled) => {
+              setOpenAtFirstUnreadReply(enabled);
+              void updateDesktopSettings({ openAtFirstUnreadReply: enabled });
+            }}
+            label={t('settings.openchamber.visual.field.openAtFirstUnreadReply')}
+            ariaLabel={t('settings.openchamber.visual.field.openAtFirstUnreadReply')}
+            info={t('settings.openchamber.visual.field.openAtFirstUnreadReplyInfo')}
+            settingsItem="chat.open-at-first-unread"
           />
           <SettingsCheckboxRow
             checked={showSplitAssistantMessageActions}

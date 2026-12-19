@@ -80,6 +80,7 @@ export const createPreferenceActions: UIStoreSlice<
   | 'setShowTurnChangedFiles'
   | 'setKeepEarlierReplies'
   | 'setKeepStepNotes'
+  | 'setOpenAtFirstUnreadReply'
   | 'setExpandAllSteps'
   | 'setTimeFormatPreference'
   | 'setWeekStartPreference'
@@ -411,6 +412,9 @@ export const createPreferenceActions: UIStoreSlice<
 
   setKeepStepNotes: (value) => {
     set({ keepStepNotes: value });
+  },
+  setOpenAtFirstUnreadReply: (value) => {
+    set({ openAtFirstUnreadReply: value });
   },
 
   setExpandAllSteps: (value) => {
