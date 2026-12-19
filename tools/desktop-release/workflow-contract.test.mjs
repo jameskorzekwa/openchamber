@@ -96,61 +96,6 @@ function recoveryFixture(t) {
   return { root, repo, series, upstream };
 }
 
-test('existing sync candidates fail blocked or retain exact-SHA validation behavior', (t) => {
-  const { root, repo, series, upstream } = recoveryFixture(t);
-  const checkout = join(root, 'checkout');
-  git(root, 'clone', repo, checkout);
-  git(checkout, 'update-ref', 'refs/remotes/upstream/main', upstream);
-  const script = YAML.parse(syncWorkflow).jobs.sync.steps.find((step) => step.id === 'rebase').run;
-  // Execute the real selection/ancestry/redispatch path, stopping before new
-  // candidate creation. The origin is a local fixture; gh only serves run data.
-  const end = script.indexOf('git config user.name');
-  assert.ok(end > 0);
-  const excerpt = script.slice(0, end).replaceAll('${{ github.repository }}', 'fixture/repo');
-  const output = join(root, 'output');
-  const ghCalls = join(root, 'gh-calls');
-  function run(runs) {
-    writeFileSync(output, '');
-    writeFileSync(ghCalls, '');
-    const result = spawnSync('bash', {
-      cwd: checkout,
-      encoding: 'utf8',
-      env: { ...process.env, UPSTREAM_SYNC_TOKEN: 'fixture', GITHUB_OUTPUT: output, GH_CALLS: ghCalls, FIXTURE_RUNS: JSON.stringify(runs) },
-      input: `gh() { printf '%s\\n' "$*" >> "$GH_CALLS"; printf '%s' "$FIXTURE_RUNS"; }\n${excerpt}`,
-    });
-    return { ...result, output: readFileSync(output, 'utf8'), calls: readFileSync(ghCalls, 'utf8') };
-  }
-  const blocked = run([]);
-  assert.equal(blocked.status, 1, blocked.stderr);
-  assert.match(blocked.stderr, /::error::.*blocked.*j2k\/v2\.1\.0.*v2\.1\.0/);
-  assert.ok(blocked.stderr.includes(series));
-  assert.equal(blocked.output, '');
-  assert.equal(blocked.calls, '');
-  assert.equal(git(repo, 'rev-parse', 'j2k/v2.1.0'), series);
-  assert.equal(git(repo, 'rev-parse', 'j2k/current'), series);
-
-  git(repo, 'branch', '-f', 'j2k/v2.1.0', upstream);
-  for (const runInfo of [
-    { status: 'queued', conclusion: null },
-    { status: 'in_progress', conclusion: null },
-    { status: 'completed', conclusion: 'success' },
-  ]) {
-    const result = run([{ headSha: upstream, ...runInfo }]);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.output, 'changed=false\n');
-  }
-  for (const runs of [
-    [],
-    [{ headSha: upstream, status: 'completed', conclusion: 'failure' }],
-    [{ headSha: upstream, status: 'completed', conclusion: 'cancelled' }],
-    [{ headSha: series, status: 'completed', conclusion: 'success' }],
-  ]) {
-    const result = run(runs);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.output, 'dispatch=true\nbranch=j2k/v2.1.0\n');
-  }
-});
-
 test('recovery reports can describe the previous base beyond the checkout tip', (t) => {
   const { root, repo, series } = recoveryFixture(t);
   const report = YAML.parse(recoveryWorkflow).jobs.report;
@@ -512,16 +457,16 @@ test('desktop release remains exact-six and publishes before stable web', () => 
   assert.match(desktopWorkflow, /run-packaged-macos-updater-smoke\.mjs/);
 });
 
-test('conflicts create a recovery issue without touching release refs', () => {
-  assert.match(syncWorkflow, /UPSTREAM_SYNC_TOKEN/);
-  assert.match(syncWorkflow, /push_release_ref/);
-  assert.match(syncWorkflow, /upstream-recovery\.mjs/);
-  const conflictPath = syncWorkflow.slice(syncWorkflow.indexOf('if ! git rebase'), syncWorkflow.indexOf('push_release_ref "HEAD:refs/heads/$branch"'));
-  assert.doesNotMatch(conflictPath, /refs\/heads\/j2k\/current|gh release|refs\/tags/);
-  assert.match(conflictPath, /git\/refs/);
-  assert.match(conflictPath, /ref="refs\/heads\/\$branch"/);
-  assert.doesNotMatch(conflictPath, /push_release_ref/);
-  assert.match(syncWorkflow, /steps\.rebase\.outputs\.dispatch == 'true'/);
+test('upstream sync only fast-forwards the main mirror', () => {
+  // bee2's upstream recovery prepares and integrates upstream releases. Sync
+  // once rebased its own candidates too; that failed on every conflict and
+  // doubled the validation runs.
+  const { sync } = YAML.parse(syncWorkflow).jobs;
+  const pushes = sync.steps.flatMap((step) => (step.run ?? '').match(/^\s*push origin .*$/gm) ?? []);
+  assert.deepEqual(pushes.map((line) => line.trim()), ['push origin upstream/main:refs/heads/main']);
+  assert.match(syncWorkflow, /merge-base --is-ancestor origin\/main upstream\/main/);
+  assert.doesNotMatch(syncWorkflow, /rebase --onto|gh workflow run|gh release|j2k\/v/);
+  assert.deepEqual(YAML.parse(syncWorkflow).permissions, { contents: 'read' });
 });
 
 test('semantic release failures use the same recovery contract', () => {

@@ -6,6 +6,10 @@ on:
       - J2K Validate
     types:
       - completed
+    # Without this, every pull request and candidate validation starts a
+    # release run that only skips.
+    branches:
+      - 'j2k/current'
   workflow_dispatch:
     inputs:
       source_ref:
