@@ -1839,6 +1839,7 @@ export const dict = {
   'header.services.remaining': 'Verbleibend',
   'chat.recap.aria': 'Sitzungs-Zusammenfassung',
   'chat.recap.label': 'Zusammenfassung',
+  'chat.sessionError.policy': 'Der Anbieter hat diese Antwort blockiert. Starte für andere Aufgaben eine neue Sitzung ohne diesen Verlauf. Deine Dateien bleiben erhalten.',
   'chat.sessionError.title': 'OpenCode hat diese Antwort abgebrochen',
   'chat.sessionError.noDetails': 'OpenCode hat keine Details gemeldet. Der Statusbericht zeigt die letzten Fehler.',
   'chat.sessionError.showStatus': 'Diagnoseverlauf anzeigen',

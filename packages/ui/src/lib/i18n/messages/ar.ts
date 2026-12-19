@@ -1939,6 +1939,7 @@ export const dict: Record<I18nKey, string> = {
   'header.services.remaining': 'المتبقي',
   'chat.recap.aria': 'ملخص الجلسة',
   'chat.recap.label': 'الملخص',
+  'chat.sessionError.policy': 'حظر المزوّد هذا الرد. لعمل آخر، ابدأ جلسة جديدة دون هذه المحادثة. ستبقى ملفاتك في مكانها.',
   'chat.sessionError.title': 'أوقف OpenCode هذا الرد',
   'chat.sessionError.noDetails': 'لم يقدّم OpenCode أي تفاصيل. يعرض تقرير الحالة الأخطاء الأخيرة.',
   'chat.sessionError.showStatus': 'إظهار السجل الزمني للتشخيص',

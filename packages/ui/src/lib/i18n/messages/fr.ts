@@ -1884,6 +1884,7 @@ export const dict: LocaleDictionary = {
   'header.services.remaining': 'Restant',
   'chat.recap.aria': 'Récapitulatif de la session',
   'chat.recap.label': 'Récap',
+  'chat.sessionError.policy': 'Le fournisseur a bloqué cette réponse. Pour une autre tâche, ouvrez une nouvelle session sans cet historique. Vos fichiers restent en place.',
   'chat.sessionError.title': 'OpenCode a interrompu cette réponse',
   'chat.sessionError.noDetails': 'OpenCode n’a fourni aucun détail. Le rapport d’état affiche les erreurs récentes.',
   'chat.sessionError.showStatus': 'Afficher la chronologie des diagnostics',

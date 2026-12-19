@@ -1938,6 +1938,7 @@ export const dict = {
   'header.services.remaining': 'נותר',
   'chat.recap.aria': 'סיכום ההפעלה',
   'chat.recap.label': 'סיכום',
+  'chat.sessionError.policy': 'הספק חסם את התשובה. לעבודה אחרת, ניתן לפתוח הפעלה חדשה ללא השיחה הזו. הקבצים יישארו במקומם.',
   'chat.sessionError.title': 'OpenCode עצר את התגובה הזו',
   'chat.sessionError.noDetails': 'OpenCode לא מסר פרטים. דוח המצב מציג את השגיאות האחרונות.',
   'chat.sessionError.showStatus': 'הצג ציר זמן אבחון',
