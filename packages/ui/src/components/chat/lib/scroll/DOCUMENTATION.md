@@ -10,7 +10,9 @@ The transcript is the engine's list (`components/chat/engine/transcriptList.ts`,
 - A reader the follow stopped at the start of a long reply, who then leaves
   without scrolling, counts as at the end: the stop is not a place they chose.
   Any scroll of their own, up or down by wheel, touch or key, or a message
-  link, makes the position theirs and it is remembered. The desktop storage
+  link, makes the position theirs and it is remembered. Hiding the list while
+  its session stays open (the expanded composer on desktop) is not leaving: a
+  list rebuilt after it returns to the stop. The desktop storage
   key is `v2` because `v1` records also hold stops and unread landings.
 - Electron saves the bounded reading anchors in the renderer profile. The
   desktop storage-flush event captures the visible transcript before its

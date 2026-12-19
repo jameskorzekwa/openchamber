@@ -25,10 +25,15 @@ describe('isFollowReleaseKey', () => {
 
 describe('isReadOnKey', () => {
     test('downward navigation keys read on, upward and modified ones do not', () => {
-        for (const k of ['ArrowDown', 'PageDown', 'End', ' ']) expect(isReadOnKey(key(k))).toBe(true);
-        for (const k of ['ArrowUp', 'PageUp', 'Home', 'Enter']) expect(isReadOnKey(key(k))).toBe(false);
-        expect(isReadOnKey(key(' ', { shiftKey: true }))).toBe(false);
-        expect(isReadOnKey(key('End', { metaKey: true }))).toBe(false);
+        const restore = installDomGlobals();
+        try {
+            for (const k of ['ArrowDown', 'PageDown', 'End', ' ']) expect(isReadOnKey({ ...key(k), target: null })).toBe(true);
+            for (const k of ['ArrowUp', 'PageUp', 'Home', 'Enter']) expect(isReadOnKey({ ...key(k), target: null })).toBe(false);
+            expect(isReadOnKey({ ...key(' ', { shiftKey: true }), target: null })).toBe(false);
+            expect(isReadOnKey({ ...key('End', { metaKey: true }), target: null })).toBe(false);
+        } finally {
+            restore();
+        }
     });
 });
 
