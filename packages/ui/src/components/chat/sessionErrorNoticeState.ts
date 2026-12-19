@@ -4,7 +4,17 @@ export type LastMessageState = {
   role: Message['role'];
   timestamp: number;
   hasError: boolean;
+  filtered?: boolean;
 } | null;
+
+export const isPolicyStop = (name?: string | null, message?: string | null): boolean =>
+  /^(?:provider\.)?(?:content[-_]filter|cyber_policy)$/i.test(name ?? '')
+  || /\b(?:cyber_policy|safeguards flagged this (?:message|session))\b/i.test(message ?? '');
+
+export const policyRecoveryDraft = (directory?: string) => ({
+  directoryOverride: directory,
+  preserveDirectoryOverride: true,
+});
 
 export const readLastMessageState = (last: Message | null | undefined): LastMessageState => {
   if (!last) return null;
@@ -14,6 +24,7 @@ export const readLastMessageState = (last: Message | null | undefined): LastMess
       role: last.role,
       timestamp: completed > 0 ? completed : last.time.created,
       hasError: Boolean(last.error),
+      filtered: last.finish === 'content-filter' || isPolicyStop(last.error?.type, last.error?.message),
     };
   }
   return { role: last.role, timestamp: last.time.created, hasError: false };

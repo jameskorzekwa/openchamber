@@ -11,7 +11,8 @@ import { responseBodyOf, summarizeOpenCodeError } from '@/sync/session-error-log
 import { useDirectoryStore, useSessionStatus, useSessionStatusSnapshotReady } from '@/sync/sync-context';
 import { refetchSessionMessages } from '@/sync/session-actions';
 import { LongErrorText } from './LongErrorText';
-import { findRecordedTurnError, readLastMessageState, scheduleUnansweredRechecks, type LastMessageState } from './sessionErrorNoticeState';
+import { findRecordedTurnError, isPolicyStop, policyRecoveryDraft, readLastMessageState, scheduleUnansweredRechecks, type LastMessageState } from './sessionErrorNoticeState';
+import { useSessionUIStore } from '@/sync/session-ui-store';
 import { useClaudeRecovery } from '@/hooks/useClaudeRecovery';
 import { isClaudeRecoveryHeld } from '@/lib/claudeRecovery';
 import { openSession } from '@/lib/router/openSessionFromRoute';
@@ -96,7 +97,7 @@ const useLastMessageState = (sessionId: string, directory?: string): LastMessage
       return null;
     }
     const cached = cacheRef.current;
-    if (cached && cached.role === next.role && cached.timestamp === next.timestamp && cached.hasError === next.hasError) {
+    if (cached && cached.role === next.role && cached.timestamp === next.timestamp && cached.hasError === next.hasError && cached.filtered === next.filtered) {
       return cached;
     }
     cacheRef.current = next;
@@ -169,13 +170,20 @@ export const SessionErrorNotice: React.FC<SessionErrorNoticeProps> = ({ sessionI
       </div>
     </div>
   );
-  if (!reportedError && !storedFailureApplies && !unanswered) return null;
+  const recorded = storedFailureApplies ? storedFailure.recordedError : null;
+  const filtered = isIdle && (lastMessage?.filtered
+    || isPolicyStop(reportedError?.error?.name, reportedError?.error?.message)
+    || isPolicyStop(recorded?.type, recorded?.message));
+  if (!filtered && !reportedError && !storedFailureApplies && !unanswered) return null;
 
   let title: string;
   let detail: string;
   let hasDetails = true;
   let responseBody: string | null = null;
-  if (reportedError) {
+  if (filtered) {
+    title = t('chat.sessionError.title');
+    detail = t('chat.sessionError.policy');
+  } else if (reportedError) {
     title = t('chat.sessionError.title');
     hasDetails = Boolean(reportedError.error?.message);
     const message = reportedError.error?.message ?? t('chat.sessionError.noDetails');
@@ -213,6 +221,15 @@ export const SessionErrorNotice: React.FC<SessionErrorNoticeProps> = ({ sessionI
             <div className="mt-1 ps-[1.375rem] typography-meta text-muted-foreground break-words">{visibleText}</div>
           )}
         </LongErrorText>
+        {filtered ? (
+          <div className="ps-[1.375rem]">
+            <Button variant="link" size="xs" className="-ms-2 normal-case" onClick={() => {
+              useSessionUIStore.getState().openNewSessionDraft(policyRecoveryDraft(directory));
+            }}>
+              {t('sessions.sidebar.header.actions.newSession')}
+            </Button>
+          </div>
+        ) : null}
         {!hasDetails && diagnosticDialogAvailable ? (
           <div className="ps-[1.375rem]">
             <Button

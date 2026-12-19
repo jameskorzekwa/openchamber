@@ -2278,6 +2278,7 @@ export const dict: Record<I18nKey, string> = {
   'header.actions.terminalPanelWithShortcut': '终端面板（{shortcut}）',
   'chat.recap.aria': '会话回顾',
   'chat.recap.label': '回顾：',
+  'chat.sessionError.policy': '提供商已拦截此回复。如需处理其他任务，请新建会话，不带入本次对话。文件将保留在原处。',
   'chat.sessionError.title': 'OpenCode 停止了本次回复',
   'chat.sessionError.noDetails': 'OpenCode 未报告任何详情。状态报告会列出最近的错误。',
   'chat.sessionError.showStatus': '显示诊断时间线',
