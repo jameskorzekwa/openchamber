@@ -2733,6 +2733,8 @@ export const settingsDict = {
   "settings.openchamber.visual.field.keepEarlierRepliesInfo": "Las respuestas que una actualización en segundo plano más reciente reemplazó se muestran completas en lugar de plegarse en una línea.",
   "settings.openchamber.visual.field.keepStepNotes": "Mantener el texto entre pasos",
   "settings.openchamber.visual.field.keepStepNotesInfo": "Muestra lo que el agente escribe entre sus pasos, mientras trabaja y después de la respuesta. Los comandos y el razonamiento se siguen plegando.",
+  "settings.openchamber.visual.field.openAtFirstUnreadReply": "Abrir en la primera respuesta sin leer",
+  "settings.openchamber.visual.field.openAtFirstUnreadReplyInfo": "Una sesión con respuestas sin leer se abre al comienzo de la primera. Si está desactivado, se abre en el mensaje más reciente, o donde te quedaste si habías subido.",
   "settings.openchamber.visual.field.expandAllSteps": "Mantener todos los pasos abiertos",
   "settings.openchamber.visual.field.expandAllStepsInfo": "Cada turno muestra todos sus pasos, abiertos. Alt-clic en el encabezado de un turno hace lo mismo para ese turno.",
   "settings.openchamber.visual.field.showTurnChangedFiles": "Mostrar archivos cambiados en turnos completados",
