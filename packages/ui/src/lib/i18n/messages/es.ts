@@ -2293,6 +2293,7 @@ export const dict: Record<I18nKey, string> = {
   "header.actions.terminalPanelWithShortcut": "Panel de terminal ({shortcut})",
   "chat.recap.aria": "Resumen de la sesión",
   "chat.recap.label": "Resumen:",
+  "chat.sessionError.policy": "El proveedor bloqueó esta respuesta. Para otras tareas, inicia una sesión nueva sin esta conversación. Tus archivos siguen en su sitio.",
   "chat.sessionError.title": "OpenCode detuvo esta respuesta",
   "chat.sessionError.noDetails": "OpenCode no informó detalles. El informe de estado muestra los errores recientes.",
   "chat.sessionError.showStatus": "Mostrar cronología de diagnósticos",

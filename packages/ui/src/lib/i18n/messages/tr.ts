@@ -2176,6 +2176,7 @@ export const dict = {
   'header.actions.terminalPanelWithShortcut': 'Terminal paneli ({shortcut})',
   'chat.recap.aria': 'Session özeti',
   'chat.recap.label': 'Özet:',
+  'chat.sessionError.policy': 'Sağlayıcı bu yanıtı engelledi. Başka işler için bu konuşmayı içermeyen yeni bir oturum başlatın. Dosyalarınız yerinde kalır.',
   'chat.sessionError.title': 'OpenCode bu yanıtı durdurdu',
   'chat.sessionError.noDetails': 'OpenCode ayrıntı bildirmedi. Durum raporu son hataları gösterir.',
   'chat.sessionError.showStatus': 'Tanılama zaman çizelgesini göster',

@@ -2312,6 +2312,7 @@ export const dict: Record<I18nKey, string> = {
   'header.actions.terminalPanelWithShortcut': '터미널 패널 ({shortcut})',
   'chat.recap.aria': '세션 요약',
   'chat.recap.label': '요약:',
+  'chat.sessionError.policy': '제공업체가 이 응답을 차단했습니다. 다른 작업은 이 대화를 제외한 새 세션에서 시작하세요. 파일은 그대로 유지됩니다.',
   'chat.sessionError.title': 'OpenCode가 이 응답을 중단했습니다',
   'chat.sessionError.noDetails': 'OpenCode가 세부 정보를 보고하지 않았습니다. 상태 보고서에서 최근 오류를 확인할 수 있습니다.',
   'chat.sessionError.showStatus': '진단 타임라인 표시',

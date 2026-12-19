@@ -2312,6 +2312,7 @@ export const dict = {
   'header.actions.terminalPanelWithShortcut': 'Terminal panel ({shortcut})',
   'chat.recap.aria': 'Session recap',
   'chat.recap.label': 'Recap:',
+  'chat.sessionError.policy': 'The provider blocked this reply. For other work, start a new session without this conversation. Your files stay in place.',
   'chat.sessionError.title': 'OpenCode stopped this reply',
   'chat.sessionError.noDetails': 'OpenCode reported no details. The status report lists recent errors.',
   'chat.sessionError.showStatus': 'Show diagnostic timeline',

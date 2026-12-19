@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { Message } from '@/lib/opencode/model';
-import { findRecordedTurnError, readLastMessageState, scheduleUnansweredRechecks } from './sessionErrorNoticeState';
+import type { AssistantMessage, Message } from '@/lib/opencode/model';
+import { findRecordedTurnError, isPolicyStop, policyRecoveryDraft, readLastMessageState, scheduleUnansweredRechecks } from './sessionErrorNoticeState';
 
 // A user message never finishes a turn, so a stray `completed` on one — older
 // optimistic sends stamped `completed: 0` — must be ignored.
@@ -11,7 +11,7 @@ const optimisticUserMessage = {
   time: { created: 1_000, completed: 0 },
 } as Message;
 
-const assistantMessage = (time: { created: number; completed?: number }): Message => ({
+const assistantMessage = (time: { created: number; completed?: number }): AssistantMessage => ({
   id: 'msg_2',
   sessionID: 'ses_1',
   role: 'assistant',
@@ -24,6 +24,20 @@ const assistantMessage = (time: { created: number; completed?: number }): Messag
 });
 
 describe('readLastMessageState', () => {
+  test('a new draft keeps only the workspace, without a parent, prompt or synthetic context', () => {
+    expect(policyRecoveryDraft('/work/tree')).toEqual({
+      directoryOverride: '/work/tree',
+      preserveDirectoryOverride: true,
+    });
+  });
+  test('recognizes provider stops, not ordinary failures or later prompts', () => {
+    expect(isPolicyStop('provider.content-filter')).toBe(true);
+    expect(isPolicyStop('provider', 'API Error: safeguards flagged this message')).toBe(true);
+    expect(isPolicyStop('provider', 'cyber_policy: request stopped')).toBe(true);
+    expect(isPolicyStop('provider.timeout', 'connection failed')).toBe(false);
+    expect(readLastMessageState({ ...assistantMessage({ created: 1 }), finish: 'content-filter' })?.filtered).toBe(true);
+    expect(readLastMessageState(optimisticUserMessage)?.filtered).toBeUndefined();
+  });
   test('a stray completed: 0 on a user message is ignored in favour of created', () => {
     expect(readLastMessageState(optimisticUserMessage)).toEqual({ role: 'user', timestamp: 1_000, hasError: false });
   });
