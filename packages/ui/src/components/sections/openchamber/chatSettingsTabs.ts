@@ -21,6 +21,7 @@ const SEARCH_TARGET_TABS = new Map<string, ChatSettingsTab>([
   ['chat.message-appearance', 'messages'],
   ['chat.width', 'messages'],
   ['chat.prompt-navigator', 'messages'],
+  ['chat.open-at-first-unread', 'messages'],
   ['chat.collapsible-user-messages', 'messages'],
   ['chat.sticky-user-header', 'messages'],
   ['chat.inline-assistant-actions', 'messages'],
