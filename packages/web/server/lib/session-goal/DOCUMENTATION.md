@@ -245,6 +245,9 @@ before touching the filesystem). Rationale: metadata rides every
      lists only unarchived sessions, so that goal stays active and idle until
      the next message;
     - terminal checks, cheapest first: assistant turn error → `blocked`;
+      a provider filter (including a failed idle record without a reply)
+      uses `provider.content-filter` so external keepers can skip automatic
+      resume. The goal reason never includes the provider response.
       `tokensUsed >= tokenBudget` → `budgetLimited`;
       `turnsUsed >= ` the turn limit (Settings → Goal, `sessionGoalMaxAutoTurns`, 1–200, default 20; read on every tick) → `blocked`;
     - the progress audit's deadline is Settings → Goal, `sessionGoalAuditTimeout` (`default` or `custom`) with

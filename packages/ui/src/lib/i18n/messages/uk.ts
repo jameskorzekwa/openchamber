@@ -2283,6 +2283,7 @@ export const dict: Record<I18nKey, string> = {
   "header.actions.terminalPanelWithShortcut": "Термінальна панель ({shortcut})",
   "chat.recap.aria": "Підсумок сесії",
   "chat.recap.label": "Підсумок:",
+  "chat.sessionError.policy": "Постачальник заблокував цю відповідь. Для інших завдань почніть новий сеанс без цієї розмови. Файли залишаться на місці.",
   "chat.sessionError.title": "OpenCode зупинив цю відповідь",
   "chat.sessionError.noDetails": "OpenCode не повідомив деталей. Звіт про стан показує останні помилки.",
   "chat.sessionError.showStatus": "Показати хронологію діагностики",
