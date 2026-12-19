@@ -26,6 +26,7 @@ let loadLinkedHistory: NonNullable<Parameters<typeof useChatTimelineScroll>[0]['
 let contentLength: number;
 let lastRowBottom: number | null;
 let working: boolean;
+let draftOpen: boolean;
 let dom: Window;
 let alignAnchor: (anchor: MessageViewportAnchor) => 'aligned' | 'missing';
 type ListHandle = NonNullable<Parameters<typeof useChatTimelineScroll>[0]['messageListRef']['current']>;
@@ -34,7 +35,7 @@ const descriptors = new Map<string, PropertyDescriptor | undefined>();
 
 function Harness() {
     scroll = useChatTimelineScroll({
-        currentSessionId: 'session', currentSessionKey: 'runtime\n/repo\nsession', composerOverlayHeight: 0,
+        currentSessionId: draftOpen ? null : 'session', currentSessionKey: draftOpen ? null : 'runtime\n/repo\nsession', composerOverlayHeight: 0,
         messageListRef: { current: { alignViewportAnchor: (anchor) => alignAnchor(anchor), unreadReplyStart: () => unreadStart } }, sessionIsWorking: working,
         checkLinkedMessage,
         loadHistoryUntilMessage: (messageId, options) => {
@@ -75,7 +76,7 @@ const frame = async () => {
 
 beforeEach(() => {
     dom = new Window({ url: 'https://app.test' });
-    frames = new Map(); subscribers = new Set(); writes = 0; listOffsets = []; loads = 0; missing = 0; checkLinkedMessage = undefined; contentLength = 2000; lastRowBottom = null; working = true; alignAnchor = () => 'missing'; unreadStart = null;
+    frames = new Map(); subscribers = new Set(); writes = 0; listOffsets = []; loads = 0; missing = 0; checkLinkedMessage = undefined; contentLength = 2000; lastRowBottom = null; working = true; draftOpen = false; alignAnchor = () => 'missing'; unreadStart = null;
     loadLinkedHistory = async () => false;
     let nextFrame = 0;
     const request = (callback: FrameRequestCallback) => { frames.set(++nextFrame, callback); return nextFrame; };
@@ -88,6 +89,7 @@ beforeEach(() => {
         Element: dom.Element,
         CustomEvent: dom.CustomEvent,
         WheelEvent: dom.WheelEvent,
+        KeyboardEvent: dom.KeyboardEvent,
         CSS: { escape: dom.CSS.escape.bind(dom.CSS), supports: () => false },
         localStorage: dom.localStorage,
         sessionStorage: dom.sessionStorage,
@@ -765,4 +767,71 @@ describe('opening a session with an unread reply taller than the screen', () => 
             expect(scroll.userOwnsScroll).toBe(true);
         });
     }
+});
+
+describe('leaving after the follow stopped at the start of a long reply', () => {
+    const key = 'runtime\n/repo\nsession';
+    const stopAtReplyStart = async (clock: ReturnType<typeof steppedClock>) => {
+        const reply = document.createElement('div');
+        reply.dataset.streamingReply = '';
+        reply.dataset.messageId = 'reply';
+        node.append(reply);
+        node.getBoundingClientRect = () => new dom.DOMRect(0, 0, 800, 500);
+        reply.getBoundingClientRect = () => new dom.DOMRect(0, 300 - node.scrollTop, 800, 1200);
+        await render('visible'); await clock.frame();
+        node.scrollTop = 0;
+        act(() => scroll.onTimelineDataChange());
+        for (let i = 0; i < 40 && frames.size > 0; i += 1) await clock.frame();
+        expect(node.scrollTop).toBe(284);
+        expect(scroll.userOwnsScroll).toBe(true);
+    };
+    const withStop = async (run: (clock: ReturnType<typeof steppedClock>) => Promise<void>) => {
+        rememberSessionScrollPosition(key, null);
+        stubObservers();
+        const clock = steppedClock();
+        try {
+            await stopAtReplyStart(clock);
+            await run(clock);
+        } finally {
+            clock.restore();
+            rememberSessionScrollPosition(key, null);
+        }
+    };
+
+    test('remembers no position for a reader who never scrolled', () => withStop(async () => {
+        rememberSessionScrollPosition(key, { messageId: 'older', offsetTop: 0 });
+        act(() => scroll.captureOutgoingPosition());
+        expect(readSessionScrollPosition(key)).toBeNull();
+    }));
+
+    const ownScrolls = {
+        'a wheel up': () => new WheelEvent('wheel', { deltaY: -100 }),
+        'a wheel down': () => new WheelEvent('wheel', { deltaY: 100 }),
+        'Page Down': () => new KeyboardEvent('keydown', { key: 'PageDown' }),
+    };
+    for (const [name, event] of Object.entries(ownScrolls)) {
+        test(`remembers the place reached by ${name}`, () => withStop(async () => {
+            act(() => { node.dispatchEvent(event()); });
+            node.scrollTop = 600;
+            act(() => scroll.captureOutgoingPosition());
+            expect(readSessionScrollPosition(key)?.messageId).toBe('reply');
+        }));
+    }
+
+    test('remembers the place a message link opened', () => withStop(async (clock) => {
+        alignAnchor = () => { node.scrollTop = 600; return 'aligned'; };
+        act(() => requestMessageFocus('session', 'reply'));
+        for (let i = 0; i < 60 && frames.size > 0; i += 1) await clock.frame();
+        act(() => scroll.captureOutgoingPosition());
+        expect(readSessionScrollPosition(key)?.messageId).toBe('reply');
+    }));
+
+    test('shows the newest message on the way back from a new-session draft', () => withStop(async (clock) => {
+        draftOpen = true;
+        await render('visible');
+        draftOpen = false;
+        await render('visible'); await clock.frame();
+        expect(node.scrollTop).toBe(1500);
+        expect(scroll.userOwnsScroll).toBe(false);
+    }));
 });
