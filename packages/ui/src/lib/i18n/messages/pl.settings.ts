@@ -1574,6 +1574,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.keepEarlierRepliesInfo': 'Odpowiedzi zastąpione nowszą aktualizacją w tle pozostają w całości, zamiast zwijać się do jednego wiersza.',
   'settings.openchamber.visual.field.keepStepNotes': 'Zachowuj tekst między krokami',
   'settings.openchamber.visual.field.keepStepNotesInfo': 'Pokazuje, co agent pisze między krokami, podczas pracy i po odpowiedzi. Polecenia i rozumowanie nadal się zwijają.',
+  'settings.openchamber.visual.field.openAtFirstUnreadReply': 'Otwieraj na pierwszej nieprzeczytanej odpowiedzi',
+  'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo': 'Sesja z nieprzeczytanymi odpowiedziami otwiera się na początku pierwszej z nich. Po wyłączeniu otwiera się na najnowszej wiadomości albo tam, gdzie skończono czytać, jeśli widok był przewinięty w górę.',
   'settings.openchamber.visual.field.expandAllSteps': 'Nie zwijaj żadnych kroków',
   'settings.openchamber.visual.field.expandAllStepsInfo': 'Każda tura pokazuje wszystkie swoje kroki rozwinięte. Alt-kliknięcie nagłówka tury robi to samo dla jednej tury.',
   'settings.openchamber.visual.field.showTurnChangedFiles': 'Pokaż zmienione pliki w ukończonych turach',

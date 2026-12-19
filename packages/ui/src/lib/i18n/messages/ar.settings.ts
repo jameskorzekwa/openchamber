@@ -2747,6 +2747,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.keepEarlierRepliesInfo': 'تبقى الردود التي حلّ محلها تحديث أحدث في الخلفية كاملة بدلاً من طيّها في سطر واحد.',
   'settings.openchamber.visual.field.keepStepNotes': 'الإبقاء على النص بين الخطوات',
   'settings.openchamber.visual.field.keepStepNotesInfo': 'يعرض ما يكتبه الوكيل بين خطواته، أثناء عمله وبعد الإجابة. تبقى الأوامر والتفكير مطوية.',
+  'settings.openchamber.visual.field.openAtFirstUnreadReply': 'فتح الجلسة عند أول رد غير مقروء',
+  'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo': 'الجلسة التي فيها ردود لم تقرأها تُفتح عند بداية أول رد منها. عند إيقاف هذا الخيار تُفتح عند أحدث رسالة، أو حيث توقفت إذا كنت قد مررت لأعلى.',
   'settings.openchamber.visual.field.expandAllSteps': 'إبقاء كل الخطوات مفتوحة',
   'settings.openchamber.visual.field.expandAllStepsInfo': 'تعرض كل جولة جميع خطواتها مفتوحة. النقر مع Alt على عنوان جولة يفعل الشيء نفسه لتلك الجولة وحدها.',
   'settings.openchamber.visual.field.showTurnChangedFiles': 'إظهار الملفات المتغيرة للأدوار المكتملة',

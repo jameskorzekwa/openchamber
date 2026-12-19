@@ -2747,6 +2747,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.keepEarlierRepliesInfo': 'תשובות שעדכון רקע חדש יותר החליף נשארות במלואן במקום להתקפל לשורה אחת.',
   'settings.openchamber.visual.field.keepStepNotes': 'השארת הטקסט בין השלבים',
   'settings.openchamber.visual.field.keepStepNotesInfo': 'מציג את מה שהסוכן כותב בין השלבים שלו, בזמן העבודה ואחרי התשובה. פקודות וחשיבה עדיין מתקפלות.',
+  'settings.openchamber.visual.field.openAtFirstUnreadReply': 'פתיחה בתשובה הראשונה שלא נקראה',
+  'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo': 'שיחה עם תשובות שלא קראת נפתחת בתחילת הראשונה שבהן. כשהאפשרות כבויה, היא נפתחת בהודעה החדשה ביותר, או במקום שבו עצרת אם גללת למעלה.',
   'settings.openchamber.visual.field.expandAllSteps': 'השארת כל השלבים פתוחים',
   'settings.openchamber.visual.field.expandAllStepsInfo': 'כל תור מציג את כל השלבים שלו פתוחים. Alt-לחיצה על כותרת של תור עושה את אותו הדבר לתור אחד.',
   'settings.openchamber.visual.field.showTurnChangedFiles': 'הצגת קבצים ששונו בתורות שהסתיימו',

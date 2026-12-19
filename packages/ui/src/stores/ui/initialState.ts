@@ -248,6 +248,7 @@ export const createInitialUIState = (): Pick<UIStore,
   | 'showTurnChangedFiles'
   | 'keepEarlierReplies'
   | 'keepStepNotes'
+  | 'openAtFirstUnreadReply'
   | 'expandAllSteps'
   | 'timeFormatPreference'
   | 'weekStartPreference'
@@ -513,6 +514,7 @@ export const createInitialUIState = (): Pick<UIStore,
   showTurnChangedFiles: false,
   keepEarlierReplies: true,
   keepStepNotes: false,
+  openAtFirstUnreadReply: false,
   expandAllSteps: false,
   timeFormatPreference: 'auto',
   weekStartPreference: 'auto',

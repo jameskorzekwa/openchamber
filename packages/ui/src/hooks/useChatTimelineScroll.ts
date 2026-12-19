@@ -3,6 +3,7 @@ import { onNextFrame } from '@/lib/timing/onNextFrame';
 import React from 'react';
 
 import { MessageFreshnessDetector } from '@/lib/messageFreshness';
+import { useUIStore } from '@/stores/useUIStore';
 import { useActiveTurnSpy } from './useActiveTurnSpy';
 import { cancelWhenLayoutSettled, isLayoutAnimating, onLayoutAnimationStart, onWidthDragStart, runWhenLayoutSettled } from '@/lib/layoutAnimation';
 import { createKeyboardFollowGlide, type KeyboardFollowGlide } from '@/components/chat/lib/scroll/keyboardFollowGlide';
@@ -856,11 +857,12 @@ export const useChatTimelineScroll = ({
             if (linkRequest?.messageId === null) goToBottom('instant', { takeViewport: true });
             const pageRequested = !pinned && isWaitingPageRevealPending(currentSessionIdRef.current);
             const remembered = pageRequested ? null : readSessionScrollPosition(currentSessionKey);
+            const opensAtUnread = !pageRequested && useUIStore.getState().openAtFirstUnreadReply;
             const target: PositionTarget | null = linkRequest
                 ? messageFocusTarget(linkRequest, scrollNode)
-                : (pageRequested ? null : unreadStartTarget(messageListRef.current?.unreadReplyStart?.(), listRef.current?.getState(), scrollNode, listFooterSizeRef.current))
+                : (!opensAtUnread ? null : unreadStartTarget(messageListRef.current?.unreadReplyStart?.(), listRef.current?.getState(), scrollNode, listFooterSizeRef.current))
                     ?? (remembered ? { kind: 'remembered', anchor: remembered } : null);
-            lateUnreadRef.current = linkRequest || pageRequested || target?.kind === 'unread' || sessionIsWorkingRef.current ? null : { key: currentSessionKey, generation: userGenerationRef.current };
+            lateUnreadRef.current = linkRequest || !opensAtUnread || target?.kind === 'unread' || sessionIsWorkingRef.current ? null : { key: currentSessionKey, generation: userGenerationRef.current };
             if (target && showPositionTarget(target, scrollNode, currentSessionKey, revealGate, releaseReveal)) {
                 restoredEntryKeyRef.current = currentSessionKey;
                 return () => releaseReveal?.();
