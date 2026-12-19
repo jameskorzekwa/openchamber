@@ -2046,6 +2046,7 @@ export const dict = {
   'header.actions.terminalPanelWithShortcut': "Pannello terminale ({shortcut})",
   'chat.recap.aria': "Riepilogo sessione",
   'chat.recap.label': "Riepilogo:",
+  'chat.sessionError.policy': 'Il fornitore ha bloccato questa risposta. Per altre attività, avvia una nuova sessione senza questa conversazione. I file restano al loro posto.',
   'chat.sessionError.title': "OpenCode ha interrotto questa risposta",
   'chat.sessionError.noDetails': "OpenCode non ha fornito dettagli. Il rapporto di stato elenca gli errori recenti.",
   'chat.sessionError.showStatus': "Mostra la cronologia diagnostica",
