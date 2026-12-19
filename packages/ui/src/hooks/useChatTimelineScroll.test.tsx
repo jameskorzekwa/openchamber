@@ -45,9 +45,10 @@ function Harness() {
         onLinkedMessageMissing: () => { missing += 1; },
     });
     const { registerList } = scroll;
+    const listNode = node;
     React.useLayoutEffect(() => {
         const list: TimelineListHandle = {
-            getScrollableNode: () => node,
+            getScrollableNode: () => listNode,
             getState: () => ({
                 data: lastRowBottom === null ? [] : [0], scroll: node.scrollTop, scrollLength: 500, contentLength,
                 positionAtIndex: () => (lastRowBottom === null ? undefined : 0), sizeAtIndex: () => lastRowBottom ?? undefined,
@@ -61,7 +62,7 @@ function Harness() {
         };
         registerList(list);
         return () => registerList(null);
-    }, [registerList]);
+    }, [registerList, listNode]);
     return null;
 }
 
@@ -963,6 +964,14 @@ describe('leaving after the follow stopped at the start of a long reply', () => 
         }
     };
 
+    const rebuildList = () => {
+        node.remove();
+        node = document.createElement('div');
+        document.body.append(node);
+        Object.defineProperties(node, { scrollHeight: { value: 2000 }, clientHeight: { value: 500 } });
+        node.scrollTo = () => { writes += 1; };
+    };
+
     test('remembers no position for a reader who never scrolled', () => withStop(async () => {
         rememberSessionScrollPosition(key, { messageId: 'older', offsetTop: 0 });
         act(() => scroll.captureOutgoingPosition());
@@ -989,6 +998,37 @@ describe('leaving after the follow stopped at the start of a long reply', () => 
         for (let i = 0; i < 60 && frames.size > 0; i += 1) await clock.frame();
         act(() => scroll.captureOutgoingPosition());
         expect(readSessionScrollPosition(key)?.messageId).toBe('reply');
+    }));
+
+    for (const field of ['textarea', 'button'] as const) {
+        test(`does not take a space pressed in a ${field} for reading on`, () => withStop(async () => {
+            const target = document.createElement(field);
+            node.append(target);
+            act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true })); });
+            act(() => scroll.captureOutgoingPosition());
+            expect(readSessionScrollPosition(key)).toBeNull();
+        }));
+    }
+
+    test('returns to the stop when the open session rebuilds its list, and to the newest message after leaving', () => withStop(async (clock) => {
+        const aligned: string[] = [];
+        alignAnchor = (anchor) => { aligned.push(anchor.messageId); node.scrollTop = 284; return 'aligned'; };
+        act(() => scroll.captureOutgoingPosition());
+        rebuildList();
+        await render('visible');
+        for (let i = 0; i < 60 && frames.size > 0; i += 1) await clock.frame();
+        expect(new Set(aligned)).toEqual(new Set(['reply']));
+        expect(node.scrollTop).toBe(284);
+
+        act(() => scroll.captureOutgoingPosition());
+        expect(readSessionScrollPosition(key)).toBeNull();
+        draftOpen = true;
+        await render('visible');
+        draftOpen = false;
+        rebuildList();
+        await render('visible'); await clock.frame();
+        expect(node.scrollTop).toBe(1500);
+        expect(scroll.userOwnsScroll).toBe(false);
     }));
 
     test('shows the newest message on the way back from a new-session draft', () => withStop(async (clock) => {
