@@ -10,10 +10,12 @@ export const isFollowReleaseKey = (
 };
 
 export const isReadOnKey = (
-    event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>,
+    event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey' | 'target'>,
 ): boolean => {
     if (event.altKey || event.ctrlKey || event.metaKey) return false;
-    if (event.key === ' ') return !event.shiftKey;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"]')) return false;
+    if (event.key === ' ') return !event.shiftKey && !target?.closest('button, summary, [role="button"]');
     return event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === 'End';
 };
 
