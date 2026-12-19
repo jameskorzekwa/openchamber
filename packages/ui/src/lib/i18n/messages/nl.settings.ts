@@ -2756,6 +2756,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.keepEarlierRepliesInfo': 'Antwoorden die door een nieuwere achtergrondupdate zijn vervangen, blijven volledig zichtbaar in plaats van één regel te worden.',
   'settings.openchamber.visual.field.keepStepNotes': 'Tekst tussen stappen behouden',
   'settings.openchamber.visual.field.keepStepNotesInfo': 'Toont wat de agent tussen zijn stappen schrijft, terwijl hij werkt en na het antwoord. Opdrachten en denkwerk worden nog steeds ingeklapt.',
+  'settings.openchamber.visual.field.openAtFirstUnreadReply': 'Openen bij het eerste ongelezen antwoord',
+  'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo': 'Een sessie met ongelezen antwoorden opent aan het begin van het eerste. Als dit uit staat, opent de sessie bij het nieuwste bericht, of waar je was gebleven als je omhoog had gescrold.',
   'settings.openchamber.visual.field.expandAllSteps': 'Alle stappen open houden',
   'settings.openchamber.visual.field.expandAllStepsInfo': 'Elke beurt toont al zijn stappen, opengeklapt. Alt-klik op de kop van een beurt doet hetzelfde voor die ene beurt.',
   'settings.openchamber.visual.field.showTurnChangedFiles': 'Gewijzigde bestanden voor afgeronde beurten tonen',

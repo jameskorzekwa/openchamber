@@ -2622,6 +2622,8 @@ export const settingsDict = {
   'settings.openchamber.visual.field.keepEarlierRepliesInfo': 'Daha yeni bir arka plan güncellemesinin yerini aldığı yanıtlar tek satıra katlanmak yerine tam olarak kalır.',
   'settings.openchamber.visual.field.keepStepNotes': 'Adımlar arasındaki metni koru',
   'settings.openchamber.visual.field.keepStepNotesInfo': 'Ajanın adımları arasında yazdıklarını, çalışırken ve yanıttan sonra gösterir. Komutlar ve düşünme yine katlanır.',
+  'settings.openchamber.visual.field.openAtFirstUnreadReply': 'İlk okunmamış yanıtta aç',
+  'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo': 'Okumadığınız yanıtları olan bir oturum, ilkinin başında açılır. Kapalıyken en yeni mesajda, yukarı kaydırdıysanız kaldığınız yerde açılır.',
   'settings.openchamber.visual.field.expandAllSteps': 'Tüm adımları açık tut',
   'settings.openchamber.visual.field.expandAllStepsInfo': 'Her tur tüm adımlarını açık gösterir. Bir turun başlığına Alt ile tıklamak aynısını o tur için yapar.',
   'settings.openchamber.visual.field.showTurnChangedFiles': 'Tamamlanan turlarda değişen dosyaları göster',
