@@ -13,7 +13,7 @@ escalation agent session with authority to finish it.
 
 A systemd user timer on bee2 runs `reconcile.mjs tick` directly every hour,
 and each admitted session gets a one-shot deadline timer. GitHub Actions
-checks the public heartbeat every 3 hours, independently of bee2. These are
+checks the public heartbeat once a day, independently of bee2. These are
 not OpenChamber scheduled tasks and do not appear in that list: see
 `systemctl --user list-timers` on bee2 and `.github/workflows/`.
 
@@ -300,8 +300,10 @@ all 3 attempts within a short provider outage.
 
 ## Why the watchdog allows 3 hours
 
-The tick runs hourly and the watchdog every 3 hours at half past. A heartbeat
-older than 3 hours means at least two consecutive ticks failed or never ran.
+The tick runs hourly, so a heartbeat older than 3 hours means at least two
+consecutive ticks failed or never ran. The watchdog itself runs once a day to
+keep the fork's Actions usage low, so a stopped tick can go unnoticed for about
+a day.
 
 ## Why recovery branches have a separate prefix
 

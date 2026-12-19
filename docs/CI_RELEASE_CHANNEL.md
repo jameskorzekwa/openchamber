@@ -15,50 +15,67 @@ files. Then change the fork's default branch to `j2k/current`. Never point the b
 branch at the earlier Phase 1 tip, because GitHub accepts scheduled and manual
 workflow events only for files already on the default branch.
 
+## Actions usage
+
+GitHub paused Actions on this fork on 2026-12-11 "due to the scale of GitHub
+Actions usage". It publishes no limit, so the fork runs only what its releases
+need. 61% of the runs in the month before the pause did no work: they were
+skipped or failed at startup.
+
+These inherited or superseded workflows are switched off in the repository's
+Actions settings. Their files stay, so upstream merges do not conflict:
+`behavior-net.yml`, `stale.yml`, `bot-help.yml`, `bot-summarize.yml`,
+`issue-intake.yml`, `pr-intake.yml`, `pr-review.yml`,
+`label-merge-conflict.yml`, `docs-source.yml`, `oc-review.yml` ("pr checks") and
+`recover-upstream-release.yml`.
+
+The state belongs to each workflow file. A workflow that upstream adds or
+renames starts enabled: switch it off too unless the fork needs it. List the
+states with `gh workflow list --all --repo jameskorzekwa/openchamber`, and use
+`gh workflow disable` or `gh workflow enable` with the file name to change one.
+
+`J2K Validate` covers the type-check, lint, every package's tests (the Electron
+packaging and updater tests included) and the web, VS Code and mobile builds.
+Two checks ran only in the switched-off workflows. Run them locally when a
+change touches `packages/docs` or `changelog/`:
+
+```bash
+bun run docs:validate
+bun run changelog:check
+```
+
+While GitHub has paused a fork, the settings API still reports Actions and every
+workflow as enabled, and the scheduled workflows stop without a notice. bee2
+therefore checks every hour that runs still happen, and alerts James's phone
+(`tools/openchamber-actions-alarm` in `jameskorzekwa/agent-config`). Only a
+signed-in maintainer can lift a pause, with the button on the repository's
+Actions page.
+
 ## Workflows
 
 ### J2K Sync Upstream
 
-`.github/workflows/sync-upstream.yml` runs at minute 17 every hour and by
-manual dispatch. Upstream cannot signal a fork, so polling is the only way the
-mirror and the patch series advance. Ref writes and recovery issues use the
-owner's `UPSTREAM_SYNC_TOKEN`; validation dispatch uses the default
-`GITHUB_TOKEN` with `actions: write`.
-
-The workflow:
-
-1. Fetches upstream `main` and release tags.
-2. Pushes upstream `main` to fork `main` only when the update is a fast-forward.
-3. Rebases the current series onto the newest stable upstream release tag.
-4. Pushes a new `j2k/vX.Y.Z` branch without replacing an existing branch.
-5. Dispatches `J2K Validate` for a clean rebase.
+`.github/workflows/sync-upstream.yml` runs once a day and by manual dispatch. It
+fetches upstream `main` and pushes it to fork `main` only when the update is a
+fast-forward. Ref writes and divergence issues use the owner's
+`UPSTREAM_SYNC_TOKEN`.
 
 If `main` has diverged, the workflow opens a mirror-divergence issue and stops.
 It never force-pushes `main`. Divergence has exactly one cause: something was
 merged into `main` directly. Every pull request in this fork targets
 `j2k/current`; a change merged to `main` is not released, breaks the sync, and
-must be ported. Merges must target
-`j2k/current`. If the series conflicts, it pushes a recovery
-branch at the pre-rebase series head, opens `Rebase conflict: patch series vs
-vX.Y.Z`, and stops without publishing.
+must be ported.
 
-The bee2 [recovery reconciler](../tools/upstream-recovery/DOCUMENTATION.md)
-prepares a neutral `recovery/upstream-*` branch and a PR against `j2k/current`.
+Sync does not touch the patch series. The bee2
+[recovery reconciler](../tools/upstream-recovery/DOCUMENTATION.md) polls
+upstream every hour, reading upstream's own repository rather than the mirror.
+For a new release it prepares a neutral `recovery/upstream-*` branch and a PR
+against `j2k/current`.
 It monitors exact-head checks and, once the required check is green on a head
 that contains the upstream release, promotes that head to `j2k/current` itself
 with a leased push. No step waits for owner approval; a stuck recovery or a
-failed release is escalated to an agent session on bee2. Until that promotion,
-hourly sync runs fail with the conflict or blocked error below; that is the
-expected waiting state, not a fault.
+failed release is escalated to an agent session on bee2.
 A push to `j2k/vX.Y.Z` still runs validation, but cannot start publication.
-
-If a release branch already exists at a commit based on the expected upstream
-tag, sync inspects validation runs for that exact SHA. It does not duplicate an
-active run or a successful run. A missing, failed, or cancelled run is
-redispatched. If an existing branch is not a descendant of the named upstream
-tag, sync fails with a blocked error naming the branch, SHA, and required tag.
-The candidate stays unchanged for manual conflict resolution. This is not a
-successful no-op and does not dispatch validation.
 
 Recovery report checkouts fetch full history and tags so the issue renderer can
 resolve the previous patch-series base with `git describe`. Fetching tags alone

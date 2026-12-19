@@ -1,5 +1,5 @@
-// bee2 ticks hourly and this watchdog runs every 3 hours, so a heartbeat older
-// than 3 hours means at least two ticks in a row failed or never ran.
+// bee2 ticks hourly, so a heartbeat older than 3 hours means at least two
+// ticks in a row failed or never ran. This watchdog runs once a day.
 export const STALE_AFTER_MS = 3 * 60 * 60_000;
 
 export function attentionReason(body, now = Date.now()) {
