@@ -3,7 +3,7 @@ import { isElectronShell } from '@/lib/desktop';
 import { captureMessageViewportAnchor, type MessageViewportAnchor } from './messageViewportAnchor';
 
 const SESSION_SCROLL_MEMORY_LIMIT = 100;
-const STORAGE_KEY = 'openchamber:desktop-session-scroll.v1';
+const STORAGE_KEY = 'openchamber:desktop-session-scroll.v2';
 const positions = new Map<string, MessageViewportAnchor>();
 const savedPositions = z.array(z.tuple([
     z.string(),

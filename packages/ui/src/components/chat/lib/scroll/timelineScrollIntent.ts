@@ -9,6 +9,14 @@ export const isFollowReleaseKey = (
     return event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home';
 };
 
+export const isReadOnKey = (
+    event: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>,
+): boolean => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return false;
+    if (event.key === ' ') return !event.shiftKey;
+    return event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === 'End';
+};
+
 const nestedScrollable = (root: HTMLElement, target: EventTarget | null): HTMLElement | null => {
     if (!(target instanceof Element)) return null;
     const nested = target.closest(NESTED_SCROLLABLE_SELECTOR);
