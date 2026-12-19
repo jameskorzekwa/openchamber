@@ -89,6 +89,11 @@ const outcomeOf = (root) => {
 
 const descendantOf = (output) => Number(output.match(/^descendant (\d+)$/m)?.[1]);
 
+// A file's tests run one after another, and each builds its own fixture before
+// the 15-second endpoint wait: about a minute per test on a hosted runner. The
+// limit stays under the 5 minutes run-isolated-tests.mjs gives this file.
+const UNFLAGGED_RUN_TIMEOUT_MS = 240_000;
+
 const skip = process.platform === 'win32' && 'The fake Chrome is a POSIX shell script';
 
 test('the browser regressions are found', () => {
@@ -162,8 +167,8 @@ for (const file of browserTests) {
     assert.match(output, /^# fail 0$/m);
   });
 
-  test(`${file} still launches Chrome when the flag is unset`, { skip, timeout: 160_000 }, async (t) => {
-    const { code, output, launches, error, group } = await withFakeChrome(browserRun(file), false, { signal: t.signal });
+  test(`${file} still launches Chrome when the flag is unset`, { skip, timeout: UNFLAGGED_RUN_TIMEOUT_MS + 10_000 }, async (t) => {
+    const { code, output, launches, error, group } = await withFakeChrome(browserRun(file), false, { timeout: UNFLAGGED_RUN_TIMEOUT_MS, signal: t.signal });
     assert.equal(error, undefined);
     assert.deepEqual(liveMembers(group), []);
     assert.match(launches, /--remote-debugging-port=\d+/, output);
