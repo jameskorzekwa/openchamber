@@ -7,6 +7,11 @@ The transcript is the engine's list (`components/chat/engine/transcriptList.ts`,
 - Reading-position memory is scoped to runtime, directory and session. A
   session left at its live end has no remembered anchor and reopens at the end;
   missing geometry during detach preserves an existing anchor.
+- A reader the follow stopped at the start of a long reply, who then leaves
+  without scrolling, counts as at the end: the stop is not a place they chose.
+  Any scroll of their own, up or down by wheel, touch or key, or a message
+  link, makes the position theirs and it is remembered. The desktop storage
+  key is `v2` because `v1` records also hold stops and unread landings.
 - Electron saves the bounded reading anchors in the renderer profile. The
   desktop storage-flush event captures the visible transcript before its
   window goes away, so a new renderer can restore the same message and offset.
