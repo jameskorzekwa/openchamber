@@ -852,29 +852,29 @@ describe('opening a session with an unread reply taller than the screen', () => 
 
 describe('leaving after the follow stopped at the start of a long reply', () => {
     const key = 'runtime\n/repo\nsession';
-    const stopAtReplyStart = async (clock: ReturnType<typeof steppedClock>) => {
+    const stopAtReplyStart = async () => {
         const reply = document.createElement('div');
         reply.dataset.streamingReply = '';
         reply.dataset.messageId = 'reply';
-        node.append(reply);
         node.getBoundingClientRect = () => new dom.DOMRect(0, 0, 800, 500);
         reply.getBoundingClientRect = () => new dom.DOMRect(0, 300 - node.scrollTop, 800, 1200);
-        await render('visible'); await clock.frame();
-        node.scrollTop = 0;
+        Object.defineProperty(node, 'scrollHeight', { configurable: true, get: () => contentLength });
+        contentLength = 500;
+        await render('visible'); await frame();
+        contentLength = 2000;
+        node.append(reply);
         act(() => scroll.onTimelineDataChange());
-        for (let i = 0; i < 40 && frames.size > 0; i += 1) await clock.frame();
+        await frame();
         expect(node.scrollTop).toBe(284);
         expect(scroll.userOwnsScroll).toBe(true);
     };
-    const withStop = async (run: (clock: ReturnType<typeof steppedClock>) => Promise<void>) => {
+    const withStop = async (run: () => Promise<void>) => {
         rememberSessionScrollPosition(key, null);
         stubObservers();
-        const clock = steppedClock();
         try {
-            await stopAtReplyStart(clock);
-            await run(clock);
+            await stopAtReplyStart();
+            await run();
         } finally {
-            clock.restore();
             rememberSessionScrollPosition(key, null);
         }
     };
@@ -907,10 +907,10 @@ describe('leaving after the follow stopped at the start of a long reply', () => 
         }));
     }
 
-    test('remembers the place a message link opened', () => withStop(async (clock) => {
+    test('remembers the place a message link opened', () => withStop(async () => {
         alignAnchor = () => { node.scrollTop = 600; return 'aligned'; };
         act(() => requestMessageFocus('session', 'reply'));
-        for (let i = 0; i < 60 && frames.size > 0; i += 1) await clock.frame();
+        for (let i = 0; i < 60 && frames.size > 0; i += 1) await frame();
         act(() => scroll.captureOutgoingPosition());
         expect(readSessionScrollPosition(key)?.messageId).toBe('reply');
     }));
@@ -925,13 +925,13 @@ describe('leaving after the follow stopped at the start of a long reply', () => 
         }));
     }
 
-    test('returns to the stop when the open session rebuilds its list, and to the newest message after leaving', () => withStop(async (clock) => {
+    test('returns to the stop when the open session rebuilds its list, and to the newest message after leaving', () => withStop(async () => {
         const aligned: string[] = [];
         alignAnchor = (anchor) => { aligned.push(anchor.messageId); node.scrollTop = 284; return 'aligned'; };
         act(() => scroll.captureOutgoingPosition());
         rebuildList();
         await render('visible');
-        for (let i = 0; i < 60 && frames.size > 0; i += 1) await clock.frame();
+        for (let i = 0; i < 60 && frames.size > 0; i += 1) await frame();
         expect(new Set(aligned)).toEqual(new Set(['reply']));
         expect(node.scrollTop).toBe(284);
 
@@ -941,16 +941,16 @@ describe('leaving after the follow stopped at the start of a long reply', () => 
         await render('visible');
         draftOpen = false;
         rebuildList();
-        await render('visible'); await clock.frame();
+        await render('visible'); await frame();
         expect(node.scrollTop).toBe(1500);
         expect(scroll.userOwnsScroll).toBe(false);
     }));
 
-    test('shows the newest message on the way back from a new-session draft', () => withStop(async (clock) => {
+    test('shows the newest message on the way back from a new-session draft', () => withStop(async () => {
         draftOpen = true;
         await render('visible');
         draftOpen = false;
-        await render('visible'); await clock.frame();
+        await render('visible'); await frame();
         expect(node.scrollTop).toBe(1500);
         expect(scroll.userOwnsScroll).toBe(false);
     }));
