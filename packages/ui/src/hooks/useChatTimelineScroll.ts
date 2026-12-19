@@ -11,6 +11,9 @@ import { createLiveFollow, type LiveFollow } from '@/components/chat/lib/scroll/
 import { holdPosition } from '@/components/chat/lib/scroll/positionHold';
 import { retireScrollContent } from '@/components/chat/lib/scroll/retireScrollContent';
 import {
+    ANCHOR_HOLD_MAX_FRAMES,
+    ANCHOR_HOLD_STABLE_FRAMES,
+    captureMessageViewportAnchor,
     highlightLinkedMessage,
     messageFocusTarget,
     unreadStartTarget,
@@ -265,8 +268,14 @@ export const useChatTimelineScroll = ({
         rememberSessionViewport(sessionKey, node, stoppedByFollow || resolveTimelineIsAtEnd(state));
     }, []);
 
+    const heldStopRef = React.useRef<MessageViewportAnchor | null>(null);
     const captureOutgoingPosition = React.useCallback(() => {
-        if (scrollRef.current) rememberOutgoingPosition(scrollRef.current, listRef.current);
+        const node = scrollRef.current;
+        if (!node) return;
+        const stoppedInOpenSession = followStoppedAtGenerationRef.current === userGenerationRef.current
+            && listSessionKeyRef.current === currentSessionKeyRef.current;
+        heldStopRef.current = stoppedInOpenSession ? captureMessageViewportAnchor(node) : null;
+        rememberOutgoingPosition(node, listRef.current);
     }, [rememberOutgoingPosition]);
 
     React.useEffect(() => captureScrollOnStorageFlush(captureOutgoingPosition), [captureOutgoingPosition]);
@@ -845,6 +854,7 @@ export const useChatTimelineScroll = ({
         MessageFreshnessDetector.getInstance().recordSessionStart(currentSessionId);
         restoreRef.current?.cancel();
         restoredEntryKeyRef.current = null;
+        heldStopRef.current = null;
         releaseMessageFocusOutside(currentSessionId, pinned);
         if (!pinned) releaseWaitingPageRevealOutside(currentSessionId);
         linkServedRef.current = null;
@@ -867,7 +877,9 @@ export const useChatTimelineScroll = ({
             const linkRequest = peekMessageFocus(currentSessionIdRef.current, pinned);
             if (linkRequest?.messageId === null) goToBottom('instant', { takeViewport: true });
             const pageRequested = !pinned && isWaitingPageRevealPending(currentSessionIdRef.current);
-            const remembered = pageRequested ? null : readSessionScrollPosition(currentSessionKey);
+            const heldStop = rebuilt && !pageRequested ? heldStopRef.current : null;
+            heldStopRef.current = null;
+            const remembered = pageRequested ? null : heldStop ?? readSessionScrollPosition(currentSessionKey);
             const opensAtUnread = !pageRequested && useUIStore.getState().openAtFirstUnreadReply;
             const target: PositionTarget | null = linkRequest
                 ? messageFocusTarget(linkRequest, scrollNode)
@@ -876,6 +888,7 @@ export const useChatTimelineScroll = ({
             lateUnreadRef.current = linkRequest || !opensAtUnread || target?.kind === 'unread' || sessionIsWorkingRef.current ? null : { key: currentSessionKey, generation: userGenerationRef.current };
             if (target && showPositionTarget(target, scrollNode, currentSessionKey, revealGate, releaseReveal)) {
                 restoredEntryKeyRef.current = currentSessionKey;
+                if (heldStop && target.anchor === heldStop) followStoppedAtGenerationRef.current = userGenerationRef.current;
                 return () => releaseReveal?.();
             }
             if (!target) pinEndOnEntry(scrollNode, liveFollowRef.current);
