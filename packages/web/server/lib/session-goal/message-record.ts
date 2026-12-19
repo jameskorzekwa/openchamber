@@ -27,12 +27,28 @@ export interface LoopMessage {
 const jsonFields = (value: JsonValue | undefined) => isRecord(value) ? value : undefined;
 const isJsonArray = (value: JsonValue | undefined): value is JsonValue[] => Array.isArray(value);
 
+const policyStop = (message: JsonObject) => {
+  const error = jsonFields(message.error);
+  return message.finish === 'content-filter'
+    || /^(?:provider\.)?(?:content[-_]filter|cyber_policy)$/i.test(String(error?.type ?? ''))
+    || /\b(?:cyber_policy|safeguards flagged this (?:message|session))\b/i.test(String(error?.message ?? ''));
+};
+
 export const toLoopMessage = (raw: JsonValue): LoopMessage | null => {
   const message = jsonFields(raw);
   const id = String(message?.id ?? '');
   if (!id || !message) return null;
   const time: JsonObject = { ...jsonFields(message.time) };
   const base = { id, sessionID: message.sessionID, time };
+  if ((message.type === 'assistant' || (message.type === 'idle' && message.outcome === 'failed')) && policyStop(message)) {
+    return {
+      info: {
+        ...base, role: 'assistant', summary: false, finish: 'content-filter',
+        tokens: message.tokens, error: { name: 'provider.content-filter' },
+      },
+      parts: [],
+    };
+  }
   switch (message.type) {
     case 'user':
     case 'synthetic':
