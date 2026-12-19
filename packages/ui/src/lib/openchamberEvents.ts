@@ -29,9 +29,7 @@ import { dispatchAppearanceChangedEvent, type AppearanceChangedEvent } from './a
 import { signalEventFor, type SignalEvent } from './openchamberSignalEvents';
 import { accountChangedPropertiesSchema, type AccountChanged } from './account/status';
 import { accountKeysListSchema, syncSnapshotSchema, type AccountKeys, type SyncSnapshot } from './account/storage';
-import { shouldReloadForBuildRevision } from './buildRevision';
-
-declare const __BUILD_REVISION__: string | undefined;
+import { reloadForServerRevision } from './buildRevision';
 
 type ScheduledTaskRanEvent = {
   type: 'scheduled-task-ran';
@@ -252,17 +250,6 @@ const listeners = new Set<Listener>();
 let readyEvent: Extract<OpenChamberEvent, { type: 'event-stream-ready' }> | null = null;
 
 const MAX_RECONNECT_DELAY_MS = 30_000;
-const CLIENT_BUILD_REVISION = typeof __BUILD_REVISION__ === 'string' ? __BUILD_REVISION__ : '';
-
-const reloadForServerRevision = (serverRevision: string): void => {
-  try {
-    if (shouldReloadForBuildRevision(serverRevision, CLIENT_BUILD_REVISION, window.sessionStorage)) {
-      window.location.reload();
-    }
-  } catch {
-    return;
-  }
-};
 
 const clearHeartbeatTimer = () => {
   if (!heartbeatTimer) {
@@ -406,9 +393,7 @@ const dispatchFromEnvelope = (envelope: { type: string; properties: unknown }) =
 
   if (envelope.type === 'openchamber:event-stream-ready') {
     reconnectAttempt = 0;
-    const properties = getEventProperties(envelope.properties);
-    const serverRevision = typeof properties?.buildRevision === 'string' ? properties.buildRevision : '';
-    reloadForServerRevision(serverRevision);
+    reloadForServerRevision(getEventProperties(envelope.properties)?.buildRevision);
     const ready = eventStreamReadySchema.safeParse(envelope.properties);
     const connectionId = ready.success ? ready.data.connectionId ?? null : null;
     const event = { type: 'event-stream-ready', connectionId } as const;
