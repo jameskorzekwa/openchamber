@@ -54,7 +54,10 @@ export interface ServerStatusDependencies {
   serverStartedAt: string;
   containerInstanceId?: string | undefined;
   gracefulShutdown: (options: { exitProcess: boolean }) => Promise<void>;
-  getHealthSnapshot: () => OpenCodeCapabilitySnapshot;
+  getHealthSnapshot: () => OpenCodeCapabilitySnapshot & {
+    isOpenCodeReady?: boolean;
+    lastOpenCodeError?: OpenCodeLifecycleState['lastOpenCodeError'];
+  };
   readConversationRewindSupport?: () => Promise<boolean | undefined>;
   getServerPort?: () => number | null;
   getTunnelUrl?: () => string | null;

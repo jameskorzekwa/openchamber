@@ -2,6 +2,13 @@ import type { SettingsSearchItem } from './search';
 
 export const CHAT_ACTIVITY_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
   {
+    id: 'chat.open-at-first-unread',
+    page: 'chat',
+    titleKey: 'settings.openchamber.visual.field.openAtFirstUnreadReply',
+    descriptionKey: 'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo',
+    keywords: ['scroll', 'latest', 'newest', 'bottom', 'unread', 'session'],
+  },
+  {
     id: 'chat.tool-file-icons',
     page: 'chat',
     titleKey: 'settings.openchamber.visual.field.showToolFileIcons',

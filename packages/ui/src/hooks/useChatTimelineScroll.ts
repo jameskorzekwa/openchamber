@@ -5,14 +5,13 @@ import React from 'react';
 import { MessageFreshnessDetector } from '@/lib/messageFreshness';
 import { useUIStore } from '@/stores/useUIStore';
 import { useActiveTurnSpy } from './useActiveTurnSpy';
-import { cancelWhenLayoutSettled, isLayoutAnimating, onLayoutAnimationStart, onWidthDragStart, runWhenLayoutSettled } from '@/lib/layoutAnimation';
+import { isLayoutAnimating } from '@/lib/layoutAnimation';
 import { createKeyboardFollowGlide, type KeyboardFollowGlide } from '@/components/chat/lib/scroll/keyboardFollowGlide';
 import { createLiveFollow, type LiveFollow } from '@/components/chat/lib/scroll/liveFollow';
 import { holdPosition } from '@/components/chat/lib/scroll/positionHold';
 import { retireScrollContent } from '@/components/chat/lib/scroll/retireScrollContent';
+import { useTimelineLayout } from './useTimelineLayout';
 import {
-    ANCHOR_HOLD_MAX_FRAMES,
-    ANCHOR_HOLD_STABLE_FRAMES,
     captureMessageViewportAnchor,
     highlightLinkedMessage,
     messageFocusTarget,
@@ -126,7 +125,6 @@ interface UseChatTimelineScrollResult {
 }
 
 const SHOW_SCROLL_BUTTON_DELAY_MS = 150;
-const ANIMATION_END_CORRECTION_MAX_PX = 64;
 const REMEMBERED_POSITION_REVEAL_WAIT_MS = 800;
 const REMEMBERED_POSITION_HISTORY_BATCHES = 3;
 const SEND_GLIDE_WINDOW_MS = 2000;
@@ -1004,46 +1002,9 @@ export const useChatTimelineScroll = ({
         };
     }, [followEnd, offerEndIfLeftBehind, scrollNode]);
 
-    React.useEffect(() => {
-        if (!scrollNode) return;
-        let startGeneration = 0;
-        const settle = () => {
-            if (!pinnedThroughAnimationRef.current) return;
-            pinnedThroughAnimationRef.current = false;
-            if (userGenerationRef.current !== startGeneration || userOwnsScrollRef.current) return;
-            isAtEndRef.current = true;
-            modeRef.current = 'following-end';
-            const end = scrollNode.scrollHeight - scrollNode.clientHeight + animationEndCorrectionRef.current;
-            if (Math.abs(end - scrollNode.scrollTop) > 1) scrollNode.scrollTop = end;
-        };
-        const release = onLayoutAnimationStart(() => {
-            if (userOwnsScrollRef.current || !isAtEndRef.current || modeRef.current !== 'following-end') return;
-            const correction = scrollNode.scrollTop - (scrollNode.scrollHeight - scrollNode.clientHeight);
-            animationEndCorrectionRef.current = Math.abs(correction) <= ANIMATION_END_CORRECTION_MAX_PX ? correction : 0;
-            pinnedThroughAnimationRef.current = true;
-            startGeneration = userGenerationRef.current;
-            runWhenLayoutSettled(settle);
-        });
-        return () => {
-            release();
-            cancelWhenLayoutSettled(settle);
-            pinnedThroughAnimationRef.current = false;
-        };
-    }, [scrollNode]);
-
-    React.useEffect(() => {
-        if (!scrollNode) return;
-        const settle = () => scrollNode.removeAttribute('data-columns-moving');
-        const release = onWidthDragStart(() => {
-            scrollNode.setAttribute('data-columns-moving', '');
-            runWhenLayoutSettled(settle);
-        });
-        return () => {
-            release();
-            cancelWhenLayoutSettled(settle);
-            settle();
-        };
-    }, [scrollNode]);
+    useTimelineLayout(scrollNode, {
+        pinnedThroughAnimationRef, userGenerationRef, userOwnsScrollRef, isAtEndRef, modeRef, animationEndCorrectionRef,
+    });
 
     React.useEffect(() => {
         setIsFollowingProgrammatically(!showScrollButton && !userOwnsScroll);

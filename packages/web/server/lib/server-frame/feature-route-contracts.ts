@@ -72,7 +72,7 @@ export type RouteDependencies =
   & Pick<ReturnType<typeof createProjectDirectoryRuntime>, 'resolveProjectDirectory' | 'resolveOptionalProjectDirectory'>
   & Pick<Parameters<typeof registerSettingsUtilityRoutes>[1], 'refreshOpenCodeAfterConfigChange'>
   & Pick<Parameters<typeof registerOpenCodeRoutes>[1], 'crypto' | 'getOpenCodeResolutionSnapshot' | 'getOpenCodeUpgradeCapability' | 'upgradeOpenCodeCli' | 'getOpenCodeCompatibility' | 'installOpenCodeV2'>
-  & Pick<ScheduledTaskOptions, 'projectConfigRuntime' | 'scheduledTasksRuntime' | 'sanitizeProjects' | 'openchamberBuildRevision'>
+  & Pick<ScheduledTaskOptions, 'projectConfigRuntime' | 'scheduledTasksRuntime' | 'sanitizeProjects' | 'openchamberBuildRevision' | 'readWaitingPages'>
   & Required<Pick<ScheduledTaskOptions, 'scheduledTaskService'>>
   & Pick<Parameters<typeof registerSkillRoutes>[1], 'sanitizeSkillCatalogs' | 'isUnsafeSkillRelativePath' | 'getOpenCodePort' | 'getManagedOpenCodeProcessEnv'>
   & {
@@ -102,6 +102,7 @@ export type RouteDependencies =
     getActiveHost?: () => string | null;
     devServerScanner: Parameters<typeof registerDevServerRoutes>[1]['scanner'];
     environmentStore: Parameters<typeof registerEnvironmentRoutes>[1]['store'];
+    isManagedOpenCode: Parameters<typeof registerEnvironmentRoutes>[1]['isManagedOpenCode'];
     environmentRuntime: NonNullable<FsOptions['environmentRuntime']>;
     listConfiguredProjects: Parameters<typeof registerEnvironmentRoutes>[1]['listProjects'];
     projectContextRuntime: Parameters<typeof registerProjectContextRoutes>[1]['projectContextRuntime'];

@@ -355,13 +355,6 @@ const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchItem[] = [
     keywords: ['prompt', 'navigator', 'navigation', 'timeline', 'scroll'],
   },
   {
-    id: 'chat.open-at-first-unread',
-    page: 'chat',
-    titleKey: 'settings.openchamber.visual.field.openAtFirstUnreadReply',
-    descriptionKey: 'settings.openchamber.visual.field.openAtFirstUnreadReplyInfo',
-    keywords: ['scroll', 'latest', 'newest', 'bottom', 'unread', 'session'],
-  },
-  {
     id: 'chat.collapsible-user-messages',
     page: 'chat',
     titleKey: 'settings.openchamber.visual.field.collapsibleUserMessages',

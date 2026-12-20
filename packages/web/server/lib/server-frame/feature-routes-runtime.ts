@@ -275,6 +275,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       buildAugmentedPath,
       environmentStore,
       environmentRuntime,
+      isManagedOpenCode,
       listConfiguredProjects,
       projectConfigRuntime,
       projectContextRuntime,
@@ -288,6 +289,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       waitForOpenCodeReady,
       getOpenChamberEventClients,
       writeSseEvent,
+      readWaitingPages,
       emitSessionCreatedEvent,
       worktreeBootstrapStore,
       messageQueueRuntime,
@@ -362,6 +364,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       getOpenChamberEventClients,
       writeSseEvent,
       openchamberBuildRevision,
+      readWaitingPages,
     });
 
     registerOpenChamberSessionRoutes(app, {
@@ -884,7 +887,7 @@ export const createFeatureRoutesRuntime = (dependencies: FeatureRuntimeDependenc
       environmentRuntime,
       projectRealpath: (target) => fsPromises.realpath(target),
     });
-    registerEnvironmentRoutes(app, { store: environmentStore, runtime: environmentRuntime, listProjects: listConfiguredProjects, readClaudeConfigDir: () => environmentRuntime.forClaudeQuota().CLAUDE_CONFIG_DIR, onClaudeConfigChanged: () => announceChange('openchamber:quota-credentials-changed') });
+    registerEnvironmentRoutes(app, { store: environmentStore, runtime: environmentRuntime, listProjects: listConfiguredProjects, readClaudeConfigDir: () => environmentRuntime.forClaudeQuota().CLAUDE_CONFIG_DIR, onClaudeConfigChanged: () => announceChange('openchamber:quota-credentials-changed'), isManagedOpenCode, openCodeSharesFilesystem });
   };
 
   return {
