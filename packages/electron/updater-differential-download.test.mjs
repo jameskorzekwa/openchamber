@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,6 +31,16 @@ const parts = [
   '--fixture\r\nContent-Range: bytes 8-11/12\r\n\r\nnew2\r\n',
   '--fixture--\r\n',
 ];
+
+// macOS delivers Electron's `ready` event only to a user with a GUI login
+// session, so a background CI runner waits for it until the timeout. launchd
+// exits with 125 when the user has no GUI domain. Any other answer runs the
+// tests. Linux CI always runs them, under xvfb.
+const NO_GUI_DOMAIN = 125;
+const skip = process.platform === 'darwin'
+  && spawnSync('/bin/launchctl', ['print', `gui/${process.getuid()}`], { stdio: 'ignore' }).status === NO_GUI_DOMAIN
+  ? 'Electron cannot start without a macOS GUI login session'
+  : false;
 
 async function download({ reset }) {
   const root = mkdtempSync(join(tmpdir(), 'openchamber-updater-range-'));
@@ -104,5 +114,5 @@ async function download({ reset }) {
   }
 }
 
-test('a mid-body reset falls back to the full download and emits update-downloaded', () => download({ reset: true }));
-test('a complete multipart response assembles both ranges without a full download', () => download({ reset: false }));
+test('a mid-body reset falls back to the full download and emits update-downloaded', { skip }, () => download({ reset: true }));
+test('a complete multipart response assembles both ranges without a full download', { skip }, () => download({ reset: false }));
