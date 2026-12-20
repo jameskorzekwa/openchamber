@@ -36,6 +36,9 @@ states with `gh workflow list --all --repo jameskorzekwa/openchamber`, and use
 
 `J2K Validate` covers the type-check, lint, every package's tests (the Electron
 packaging and updater tests included) and the web, VS Code and mobile builds.
+Its Linux job is also the only J2K check that runs the Electron updater download
+test: the release jobs run the same suite on the self-hosted Mac, which has no GUI
+login session, so Electron cannot start there and the test reports itself skipped.
 Two checks ran only in the switched-off workflows. Run them locally when a
 change touches `packages/docs` or `changelog/`:
 
