@@ -12,7 +12,7 @@ import { isSessionUnread } from '@/sync/session-unread';
 import { getBtwSessionID } from '@/lib/sessionBtwMetadata';
 import { openLeadQuestionCount } from '@/lib/sessionLead';
 
-export type CollapsedActivityState = 'permission' | 'form' | 'lead' | 'failed' | 'active' | 'unread' | null;
+export type CollapsedActivityState = 'permission' | 'form' | 'lead' | 'lead-failed' | 'lead-active' | 'lead-unread' | 'failed' | 'active' | 'unread' | null;
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
@@ -188,5 +188,8 @@ export const useCollapsedSessionActivityState = ({
     };
     return nodes.some(visit);
   }, [enabled, nodes]));
-  return blocked ?? (leadQuestions ? 'lead' : null) ?? (outcome === 'failed' ? 'failed' : null) ?? running ?? outcome;
+  if (blocked) return blocked;
+  const activity = outcome === 'failed' ? 'failed' : running === 'active' ? 'active' : outcome === 'unread' ? 'unread' : null;
+  if (leadQuestions) return activity ? `lead-${activity}` : 'lead';
+  return activity;
 };
