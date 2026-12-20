@@ -9,8 +9,9 @@ import { usePrWatchStore } from '@/sync/pr-watch';
 import { useExtensionWaitsStore } from '@/sync/extension-waits';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { isSessionUnread } from '@/sync/session-unread';
+import { openLeadQuestionCount } from '@/lib/sessionLead';
 
-export type CollapsedActivityState = 'permission' | 'form' | 'failed' | 'active' | 'unread' | null;
+export type CollapsedActivityState = 'permission' | 'form' | 'lead' | 'lead-failed' | 'lead-active' | 'lead-unread' | 'failed' | 'active' | 'unread' | null;
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
@@ -168,5 +169,16 @@ export const useCollapsedSessionActivityState = ({
     }
     return result;
   }, [enabled, blockingIds]));
-  return blocked ?? (outcome === 'failed' ? 'failed' : null) ?? running ?? outcome;
+  const leadQuestions = useGlobalSessionsStore(React.useCallback((state): boolean => {
+    if (!enabled) return false;
+    const visit = (node: SessionNode): boolean => {
+      if (openLeadQuestionCount(state.entityById.get(node.session.id) ?? node.session) > 0) return true;
+      return node.children.some(visit);
+    };
+    return nodes.some(visit);
+  }, [enabled, nodes]));
+  if (blocked) return blocked;
+  const activity = outcome === 'failed' ? 'failed' : running === 'active' ? 'active' : outcome === 'unread' ? 'unread' : null;
+  if (leadQuestions) return activity ? `lead-${activity}` : 'lead';
+  return activity;
 };

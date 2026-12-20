@@ -15,10 +15,19 @@ export function CollapsedActivityIndicator({
   className?: string;
 }): React.ReactNode {
   const { t } = useI18n();
-  if (state === 'permission' || state === 'form') {
+  const leadActivity = state === 'lead-active' ? 'active' : state === 'lead-failed' ? 'failed' : state === 'lead-unread' ? 'unread' : null;
+  if (leadActivity) {
+    return (
+      <span className={cn('inline-flex shrink-0 items-center gap-1', className)}>
+        <CollapsedActivityIndicator state="lead" />
+        <CollapsedActivityIndicator state={leadActivity} />
+      </span>
+    );
+  }
+  if (state === 'permission' || state === 'form' || state === 'lead') {
     const label = state === 'permission'
       ? t('sessions.sidebar.session.status.permissionRequired')
-      : t('sessions.sidebar.session.status.questionPending');
+      : state === 'form' ? t('sessions.sidebar.session.status.questionPending') : t('chat.leadDigest.needsYou');
     return (
       <RowMarkTooltip label={label}>
         <span

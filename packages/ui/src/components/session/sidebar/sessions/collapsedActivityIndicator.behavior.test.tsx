@@ -6,7 +6,7 @@ import { replaceGlobalSessionStatusById, setSessionParentResolver } from '@/sync
 import { applyBackgroundShellEvents, resetBackgroundShells } from '@/sync/background-shells';
 import { applyGlobalBlockingRequestEvents, resetGlobalBlockingRequests } from '@/sync/global-blocking-requests';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
-import { useCollapsedSessionActivityState } from './collapsedActivityState';
+import { useCollapsedSessionActivityState, type CollapsedActivityState } from './collapsedActivityState';
 import type { SessionNode } from '../types';
 import { installHookTestDom } from '../test-utils/testDom';
 
@@ -24,6 +24,93 @@ const record = (id: string, idle?: number): Session => {
 };
 
 describe('collapsed activity scalar selector', () => {
+  test('lead questions roll up and clear only on confirmed metadata', async () => {
+    const dom = installHookTestDom();
+    const root = createRoot(dom.container);
+    const originalSessions = useGlobalSessionsStore.getState();
+    const lead = (answered: string[] = []): Session => ({
+      ...record('lead'),
+      metadata: { openchamber: { lead: { at: 1, answered, digest: {
+        updatedAt: 2, questions: [{ id: 'q', at: 2, title: 'Decide', about: '', question: 'Which?', options: [] }],
+      } } } },
+    });
+    let state: string | null = null;
+    const Harness = () => {
+      state = useCollapsedSessionActivityState({ nodes: [node('lead')] });
+      return null;
+    };
+    try {
+      useGlobalSessionsStore.getState().applySnapshot([record('lead')], []);
+      await act(async () => root.render(React.createElement(Harness)));
+      expect(state).toBeNull();
+      await act(async () => useGlobalSessionsStore.getState().upsertSession(lead()));
+      expect(state).toBe('lead');
+      await act(async () => useGlobalSessionsStore.getState().upsertSession(record('other')));
+      expect(state).toBe('lead');
+      await act(async () => useGlobalSessionsStore.getState().upsertSession(lead(['q@2'])));
+      expect(state).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      useGlobalSessionsStore.setState(originalSessions, true);
+      dom.restore();
+    }
+  });
+
+  test('lead questions keep running and failed aggregate marks until the question clears', async () => {
+    const dom = installHookTestDom();
+    const root = createRoot(dom.container);
+    const originalSessions = useGlobalSessionsStore.getState();
+    replaceGlobalSessionStatusById(new Map());
+    const lead = (answered: string[] = []): Session => ({
+      ...record('lead'),
+      metadata: { openchamber: { lead: { at: 1, answered, digest: {
+        updatedAt: 2, questions: [{ id: 'q', at: 2, title: 'Decide', about: '', question: 'Which?', options: [] }],
+      } } } },
+    });
+    let state: CollapsedActivityState = null;
+    const Harness = () => {
+      state = useCollapsedSessionActivityState({ nodes: [node('lead'), node('running'), node('failed')] });
+      return null;
+    };
+    try {
+      useGlobalSessionsStore.getState().applySnapshot([lead(), record('running'), record('failed')], []);
+      await act(async () => root.render(React.createElement(Harness)));
+      expect(state).toBe('lead');
+      await act(async () => replaceGlobalSessionStatusById(new Map([
+        ['running', { status: { type: 'busy' }, directory: '/workspace' }],
+      ])));
+      expect(state).toBe('lead-active');
+      await act(async () => useGlobalSessionsStore.getState().upsertSession({ ...record('failed'), outcome: 'failed' }));
+      expect(state).toBe('lead-failed');
+      await act(async () => applyGlobalBlockingRequestEvents('/workspace', [{
+        type: 'form.created', properties: { form: { id: 'q1', sessionID: 'lead', title: 'Pick', fields: [{ key: 'answer', type: 'boolean' }] } },
+      }]));
+      expect(state).toBe('form');
+      await act(async () => applyGlobalBlockingRequestEvents('/workspace', [{
+        type: 'permission.asked', properties: { id: 'p1', sessionID: 'lead', action: 'bash', resources: [] },
+      }]));
+      expect(state).toBe('permission');
+      await act(async () => applyGlobalBlockingRequestEvents('/workspace', [
+        { type: 'permission.replied', properties: { sessionID: 'lead', requestID: 'p1' } },
+        { type: 'form.settled', properties: { sessionID: 'lead', formID: 'q1' } },
+      ]));
+      expect(state).toBe('lead-failed');
+
+      await act(async () => useGlobalSessionsStore.getState().upsertSession(lead(['q@2'])));
+      expect(state).toBe('failed');
+      await act(async () => useGlobalSessionsStore.getState().upsertSession(record('failed')));
+      expect(state).toBe('active');
+      await act(async () => replaceGlobalSessionStatusById(new Map()));
+      expect(state).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      replaceGlobalSessionStatusById(new Map());
+      resetGlobalBlockingRequests();
+      useGlobalSessionsStore.setState(originalSessions, true);
+      dom.restore();
+    }
+  });
+
   test('does not rerender for unrelated updates and rerenders for relevant scalar changes', async () => {
     const dom = installHookTestDom();
     const root = createRoot(dom.container);
