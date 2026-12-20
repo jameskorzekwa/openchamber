@@ -10,7 +10,9 @@ import { injectedEnvKeys } from '../injected-env.js';
 
 const spawnMock = vi.fn();
 const spawnSyncMock = vi.fn();
-const execFileMock = vi.fn();
+// Answers like a missing command. A mock that never calls back would hang every
+// managed launch on macOS, which first asks whether the process lease can run.
+const execFileMock = vi.fn((...args) => args.at(-1)(new Error('execFile is not available in lifecycle tests')));
 const recordStartupPerformanceMock = vi.fn();
 
 vi.mock('node:child_process', () => ({
