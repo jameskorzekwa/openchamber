@@ -18,6 +18,7 @@ import { LeadSection } from './LeadSection';
 import { useLeadDate } from './useLeadDate';
 import { directionLabel, leadPresentation } from './leadPresentation';
 import { useDirection, type DirectionPreview, type OverviewState } from './useOverview';
+import { useLeadQuestionScopeRequest } from '@/hooks/useLeadOverviewRequest';
 
 type Selection = 'overview' | 'questions' | 'brief' | { id: string } | SquadPage;
 const clampWidth = (value: number) => Math.max(200, Math.min(360, value));
@@ -79,6 +80,7 @@ function LeadPages({ overview, sessionId, directory, onNavigate, count, question
   const overviewTitle = t(summaryTab ? 'chat.questionCard.summaryTab' : 'overview.title');
   const { current, visit, select, back, scroll } = useLeadPages<Selection>('overview', overviewTitle);
   const { selection } = current;
+  useLeadQuestionScopeRequest(sessionId, directory, select);
   const directions = overview.data?.directions ?? [];
   const wide = !mobile && wideEnough;
   const section = selection === 'overview' || selection === 'brief' || selection === 'questions' ? undefined : selection;
@@ -95,7 +97,7 @@ function LeadPages({ overview, sessionId, directory, onNavigate, count, question
   const intro = presentation.summary || presentation.fallback;
   const refreshing = overview.busy === 'refresh' || (overview.data?.refresh.running && !overview.failed);
   return (
-    <div ref={measure} className="flex min-h-0 min-w-0 flex-1">
+    <div ref={measure} data-lead-scope={scopeKey} className="flex min-h-0 min-w-0 flex-1">
       {wide ? <ResizableSidebarColumn width={width} onWidthChange={setWidth} clamp={clampWidth} defaultWidth={244}
         minWidth={200} minContentWidth={400} label={t('walkthrough.toc.resize')}
         className="shadow-[inset_-0.5px_0_0_0_var(--oc-edge-strong)] rtl:shadow-[inset_0.5px_0_0_0_var(--oc-edge-strong)]">

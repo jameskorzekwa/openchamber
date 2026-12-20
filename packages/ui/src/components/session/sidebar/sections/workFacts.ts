@@ -3,7 +3,7 @@ import type { Session } from '@/lib/opencode/model';
 import { nodeIdOfLocation } from '@/lib/locations/location';
 import { getLinkedIssues, isLinkedChange } from '@/lib/linkedIssues';
 import { getSessionGoal } from '@/lib/sessionGoalMetadata';
-import { isLeadSession } from '@/lib/sessionLead';
+import { isLeadSession, openLeadQuestionCount } from '@/lib/sessionLead';
 import { getSessionPinList } from '@/lib/sessionPins';
 import { getBtwSessionID } from '@/lib/sessionBtwMetadata';
 import { getSessionWork, isDoneSuggested, isWaitingOnYou } from '@/lib/sessionWorkMetadata';
@@ -16,6 +16,8 @@ export type SidebarLiveFacts = {
   blockingIds: ReadonlySet<string>;
   unreadIds: ReadonlySet<string>;
   failedIds: ReadonlySet<string>;
+  leadQuestionIds: ReadonlySet<string>;
+  knownSessionIds: ReadonlySet<string>;
 };
 
 const scheduledRunSchema = z.object({ openchamber: z.object({ kind: z.literal('scheduled') }) });
@@ -25,6 +27,7 @@ type SessionRecordFacts = {
   looksDone: boolean;
   waitingOnYou: boolean;
   lead: boolean;
+  leadQuestions: number;
   scheduled: boolean;
   pin: string | null;
   openGoal: boolean;
@@ -45,6 +48,7 @@ const recordFacts = (session: Session): SessionRecordFacts => {
     looksDone: isDoneSuggested(session),
     waitingOnYou: isWaitingOnYou(session),
     lead: isLeadSession(session),
+    leadQuestions: openLeadQuestionCount(session),
     scheduled: scheduledRunSchema.safeParse(session.metadata).success,
     pin: getSessionPinList(session),
     openGoal: goal !== null && goal.status !== 'complete',
@@ -60,6 +64,7 @@ type SidebarPlanFacts = ReadonlySet<string>;
 
 export const EMPTY_SIDEBAR_LIVE_FACTS: SidebarLiveFacts = {
   activeIds: new Set(), blockingIds: new Set(), unreadIds: new Set(), failedIds: new Set(),
+  leadQuestionIds: new Set(), knownSessionIds: new Set(),
 };
 
 type FactsContext = {
@@ -140,7 +145,10 @@ export const buildSidebarWorkFacts = (ref: SidebarWorkRef, context: FactsContext
       const btwSessionId = getBtwSessionID(session);
       return Boolean(btwSessionId && context.live.activeIds.has(btwSessionId));
     }),
-    needsAnswer: all.some((session) => context.live.blockingIds.has(session.id)),
+    needsAnswer: all.some((session) => context.live.blockingIds.has(session.id)
+      || (context.live.knownSessionIds.has(session.id)
+        ? context.live.leadQuestionIds.has(session.id)
+        : recordFacts(session).leadQuestions > 0)),
     waitingOnYou: top.some((session) => !context.live.activeIds.has(session.id) && recordFacts(session).waitingOnYou),
     unread: top.some((session) => context.live.unreadIds.has(session.id)),
     failed: top.some((session) => context.live.failedIds.has(session.id)),
