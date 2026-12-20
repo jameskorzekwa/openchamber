@@ -16,6 +16,26 @@ const factsFor = (record: Session, doneHintEnabled = true) => buildSidebarWorkFa
 );
 
 describe('buildSidebarWorkFacts', () => {
+  test('a lead with open questions belongs in Needs an answer, including while running', () => {
+    const lead = (answered: string[] = []) => session({ openchamber: { lead: {
+      at: 1, answered, digest: {
+        updatedAt: 2, questions: [{ id: 'q', at: 2, title: 'Release?', about: '', question: 'Which?', options: [] }],
+      },
+    } } });
+    const pending = factsFor(lead());
+    expect(pending.needsAnswer).toBe(true);
+    expect(matchesSidebarSectionFilter({ ...EMPTY_SIDEBAR_SECTION_FILTER, states: ['needs-answer'] }, pending, 3)).toBe(true);
+    expect(factsFor(lead(['q@2'])).needsAnswer).toBe(false);
+    expect(factsFor(session({})).needsAnswer).toBe(false);
+    const stale = lead();
+    const ref = { kind: 'session' as const, key: 'session:s1', projectId: 'p', rootSessionId: 's1' };
+    const context = { sessionById: new Map([['s1', stale]]), childrenMap: new Map(), runKeyBySessionId: new Map(),
+      live: { ...EMPTY_SIDEBAR_LIVE_FACTS, knownSessionIds: new Set(['s1']), leadQuestionIds: new Set<string>() },
+      planSessionIds: new Set<string>(), folderByMember: new Map(), doneHintEnabled: false };
+    expect(buildSidebarWorkFacts(ref, context).needsAnswer).toBe(false);
+    expect(buildSidebarWorkFacts(ref, { ...context, live: { ...context.live, leadQuestionIds: new Set(['s1']) } }).needsAnswer).toBe(true);
+  });
+
   test('a session names the folder holding it', () => {
     expect(factsFor(session({})).folderId).toBe('folder');
   });

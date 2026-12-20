@@ -29,7 +29,8 @@ import { TrackBlockedByPinItem } from '@/components/session/sidebar/sessions/Tra
 import { isSessionPinned } from '@/lib/sessionPins';
 import { isDoneSuggested } from '@/lib/sessionWorkMetadata';
 import { isOperatorChildSession } from '@/lib/sessionOperatorChild';
-import { getLeadAvatar } from '@/lib/sessionLead';
+import { getLeadAvatar, openLeadQuestionCount } from '@/lib/sessionLead';
+import { useLeadOverviewRequest } from '@/components/chat/column/leadOverviewRequest';
 import { LeadAvatarIcon } from '@/components/session/LeadAvatarIcon';
 import { openLeadAppearance } from '@/components/session/leadAppearanceRequest';
 import type { Session } from '@/lib/opencode/model';
@@ -56,7 +57,7 @@ import { MobileSessionRenameForm } from '../MobileSessionRenameForm';
 import { UnderMachineContext } from '@/components/session/sidebar/works/underMachine';
 import { useMachineActionUnavailable } from '@/components/session/sidebar/works/useMachineActionUnavailable';
 import { MenuAvailability } from '@/components/ui/menu-availability';
-import { MobileSessionGoalGlyph, MobileSessionPendingBadgeButtons, MobileSessionPendingBadges } from '../MobileSessionStateBadges';
+import { MobileLeadQuestionBadge, MobileSessionGoalGlyph, MobileSessionPendingBadgeButtons, MobileSessionPendingBadges } from '../MobileSessionStateBadges';
 import { MobileSessionRowActions, MobileSwipeActionsRow, ROW_ACTION_SLOT_WIDTH, ROW_ACTIONS_WIDTH } from '../MobileSessionSwipe';
 import { mobileSessionTitleClass } from '../mobileSessionTitle';
 import { usePendingRequests } from '../usePendingRequests';
@@ -93,7 +94,8 @@ export const MobileSessionRow: React.FC<{
   const { t } = useI18n();
   const actions = useMobileSidebarActions();
   const { node, depth } = row;
-  const session = node.session;
+  const liveSession = useGlobalSessionsStore(React.useCallback((state) => state.entityById.get(node.session.id), [node.session.id]));
+  const session = liveSession ?? node.session;
   const directory = getSessionDirectory(session);
   const unavailable = useMachineActionUnavailable(directory);
   const { revealed, armed, renaming } = useMobileRowSwipe(row.key);
@@ -214,6 +216,11 @@ export const MobileSessionRow: React.FC<{
   const pendingBadgeButtons = waitingOnUser && !renaming
     ? <MobileSessionPendingBadgeButtons {...pendingRequests} onOpen={openPendingRequest} />
     : null;
+  const leadQuestionCount = openLeadQuestionCount(session);
+  const leadQuestionBadge = leadQuestionCount > 0 && !renaming ? <MobileLeadQuestionBadge count={leadQuestionCount} onOpen={() => {
+    openMobileSession(session.id, directory, row.projectId, actions.close,
+      () => useLeadOverviewRequest.getState().openQuestions(session.id, directory));
+  }} /> : null;
   const liveOutcome = useGlobalSessionsStore(React.useCallback(
     (state) => state.entityById.get(session.id)?.outcome ?? session.outcome,
     [session.id, session.outcome],
@@ -262,7 +269,7 @@ export const MobileSessionRow: React.FC<{
       <MobileProjectIcon project={project} size="xs" />
       {projectNamed ? <TimelineProjectName project={project} separated={false} /> : null}
     </> : null;
-    const hasSecondLine = Boolean(project || branch || machineMark || getSessionGoal(session) || primaryRef || waitingOnUser);
+    const hasSecondLine = Boolean(project || branch || machineMark || getSessionGoal(session) || primaryRef || waitingOnUser || leadQuestionBadge);
     content = (
       <MobileTwoLineLayout
         indent={geometry.detailedLeft(depth)}
@@ -292,12 +299,15 @@ export const MobileSessionRow: React.FC<{
             <MobileSessionGoalGlyph session={session} />
             {refMark(true)}
             {marks}
-            {pendingBadgeButtons
-              ? <span aria-hidden="true" className="invisible flex shrink-0 items-center gap-1.5"><MobileSessionPendingBadges {...pendingRequests} /></span>
+            {pendingBadgeButtons || leadQuestionBadge
+              ? <span aria-hidden="true" className="invisible flex shrink-0 items-center gap-2.5">
+                <MobileSessionPendingBadges {...pendingRequests} />
+                {leadQuestionBadge ? <span className="inline-flex items-center gap-0.5 typography-micro"><Icon name="question" className="size-3" />{leadQuestionCount}</span> : null}
+              </span>
               : <MobileSessionPendingBadges {...pendingRequests} />}
           </span>
         </> : null}
-        secondLineEnd={pendingBadgeButtons}
+        secondLineEnd={pendingBadgeButtons || leadQuestionBadge ? <span className="flex h-9 shrink-0 items-center gap-2.5">{pendingBadgeButtons}{leadQuestionBadge}</span> : null}
       />
     );
   } else {
@@ -327,7 +337,7 @@ export const MobileSessionRow: React.FC<{
           {timeSlot}
         </button>
       )}
-      {pendingBadgeButtons ? <span className="flex h-9 shrink-0 items-center gap-2.5 pe-3.5">{pendingBadgeButtons}</span> : null}
+      {pendingBadgeButtons || leadQuestionBadge ? <span className="flex h-9 shrink-0 items-center gap-2.5 pe-3.5">{pendingBadgeButtons}{leadQuestionBadge}</span> : null}
     </>;
   }
 

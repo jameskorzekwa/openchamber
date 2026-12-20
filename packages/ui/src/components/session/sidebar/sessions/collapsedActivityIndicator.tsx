@@ -15,10 +15,10 @@ export function CollapsedActivityIndicator({
   className?: string;
 }): React.ReactNode {
   const { t } = useI18n();
-  if (state === 'permission' || state === 'form') {
+  if (state === 'permission' || state === 'form' || state === 'lead') {
     const label = state === 'permission'
       ? t('sessions.sidebar.session.status.permissionRequired')
-      : t('sessions.sidebar.session.status.questionPending');
+      : state === 'form' ? t('sessions.sidebar.session.status.questionPending') : t('chat.leadDigest.needsYou');
     return (
       <RowMarkTooltip label={label}>
         <span

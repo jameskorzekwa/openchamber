@@ -88,6 +88,26 @@ const PENDING_REQUEST_BADGES = [
 
 const BADGE_BUTTON_STYLE: React.CSSProperties = { minHeight: 0, minWidth: 0 };
 
+export function LeadQuestionBadge({ count, onOpen }: { count: number; onOpen?: () => void }): React.ReactNode {
+  const { t } = useI18n();
+  if (count === 0) return null;
+  const label = count === 1 ? t('chat.leadDigest.needsYouOne') : t('chat.leadDigest.needsYouMany', { count });
+  return (
+    <RowMarkTooltip label={label}>
+      {onOpen ? <button type="button" data-lead-question-badge=""
+        className="relative inline-flex flex-shrink-0 cursor-pointer items-center gap-0.5 rounded text-status-warning before:absolute before:-inset-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        style={BADGE_BUTTON_STYLE} aria-label={label}
+        onPointerDown={handleRowActionPointerDown} onMouseDown={handleRowActionMouseDown}
+        onKeyDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}
+        onClick={(event) => { event.preventDefault(); event.stopPropagation(); onOpen(); }}>
+        <Icon name="question" className="size-3" /><span className="typography-micro tabular-nums">{count}</span>
+      </button> : <span data-lead-question-badge="" className="inline-flex items-center gap-0.5 text-status-warning" aria-label={label}>
+        <Icon name="question" className="size-3" /><span className="typography-micro tabular-nums">{count}</span>
+      </span>}
+    </RowMarkTooltip>
+  );
+}
+
 export function PendingRequestBadges({ hasPermission, hasForm, onOpen }: {
   hasPermission: boolean;
   hasForm: boolean;

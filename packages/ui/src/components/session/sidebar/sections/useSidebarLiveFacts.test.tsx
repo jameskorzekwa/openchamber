@@ -75,6 +75,18 @@ test('a session idling on a background command is running until it ends, then un
   expect(facts.activeIds.has('waiting')).toBe(false);
 });
 
+test('off-screen lead metadata updates the shared question facts without polling', async () => {
+  expect(facts.leadQuestionIds?.has('waiting')).toBe(false);
+  const lead = (answered: string[] = []): Session => ({ ...finished('waiting'), metadata: { openchamber: { lead: {
+    at: 1, answered, digest: { updatedAt: 2, questions: [{ id: 'q', at: 2, title: 'Choose', about: '', question: 'Which?', options: [] }] },
+  } } } });
+  await act(async () => useGlobalSessionsStore.getState().upsertSession(lead()));
+  expect(facts.leadQuestionIds?.has('waiting')).toBe(true);
+  await act(async () => useGlobalSessionsStore.getState().upsertSession(lead(['q@2'])));
+  expect(facts.leadQuestionIds?.has('waiting')).toBe(false);
+  expect(facts.knownSessionIds?.has('waiting')).toBe(true);
+});
+
 test('a session idling on a background subagent is running until it ends, then unread', async () => {
   await act(async () => {
     useGlobalSessionsStore.getState().upsertSessions([finished('child', 'waiting')]);

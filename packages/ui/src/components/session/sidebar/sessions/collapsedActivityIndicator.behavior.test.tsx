@@ -24,6 +24,38 @@ const record = (id: string, idle?: number): Session => {
 };
 
 describe('collapsed activity scalar selector', () => {
+  test('lead questions roll up and clear only on confirmed metadata', async () => {
+    const dom = installHookTestDom();
+    const root = createRoot(dom.container);
+    const originalSessions = useGlobalSessionsStore.getState();
+    const lead = (answered: string[] = []): Session => ({
+      ...record('lead'),
+      metadata: { openchamber: { lead: { at: 1, answered, digest: {
+        updatedAt: 2, questions: [{ id: 'q', at: 2, title: 'Decide', about: '', question: 'Which?', options: [] }],
+      } } } },
+    });
+    let state: string | null = null;
+    const Harness = () => {
+      state = useCollapsedSessionActivityState({ nodes: [node('lead')] });
+      return null;
+    };
+    try {
+      useGlobalSessionsStore.getState().applySnapshot([record('lead')], []);
+      await act(async () => root.render(React.createElement(Harness)));
+      expect(state).toBeNull();
+      await act(async () => useGlobalSessionsStore.getState().upsertSession(lead()));
+      expect(state).toBe('lead');
+      await act(async () => useGlobalSessionsStore.getState().upsertSession(record('other')));
+      expect(state).toBe('lead');
+      await act(async () => useGlobalSessionsStore.getState().upsertSession(lead(['q@2'])));
+      expect(state).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      useGlobalSessionsStore.setState(originalSessions, true);
+      dom.restore();
+    }
+  });
+
   test('does not rerender for unrelated updates and rerenders for relevant scalar changes', async () => {
     const dom = installHookTestDom();
     const root = createRoot(dom.container);

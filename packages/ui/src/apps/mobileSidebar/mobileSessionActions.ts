@@ -28,11 +28,12 @@ const childrenOfActiveSessions = (): Map<string, Session[]> => {
   return children;
 };
 
-export const openMobileSession = (sessionId: string, directory: string | null, projectId: string | null, close: () => void): void => {
+export const openMobileSession = (sessionId: string, directory: string | null, projectId: string | null, close: () => void, onSelected?: () => void): void => {
   guardGuestPageLeave(() => {
     useUIStore.getState().closeMainSurfaces();
     if (projectId && !(directory && nestedLineageProject(sessionId, directory))) useProjectsStore.getState().setActiveProjectIdOnly(projectId);
     void useSessionUIStore.getState().setCurrentSession(sessionId, directory);
+    onSelected?.();
     close();
   });
 };

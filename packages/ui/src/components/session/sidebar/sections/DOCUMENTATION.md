@@ -47,6 +47,11 @@ with its named pin lists. How the rows are drawn stays with the row model
 - Facts derived from session metadata cache by record identity because records
   replace on updates and a sidebar can contain thousands of them. Subagent work
   state does not count as the user's work state.
+- An open lead question counts as Needs an answer for its work and the
+  Waiting on me view. It comes from the lead's confirmed session metadata,
+  so reading does not clear it and an acknowledged answer removes it across
+  clients. The row retains its separate running indicator; collapsed project
+  activity shows a question indicator without summing child counts.
 - Custom time-grouped sections support `filter.exclude`, with the same values
   as the positive filter. Every positive category must match one of its values.
   Any matching excluded value rejects the work, including a value also included.

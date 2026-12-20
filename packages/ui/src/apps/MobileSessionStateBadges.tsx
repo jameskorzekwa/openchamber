@@ -51,6 +51,17 @@ export const MobileSessionPendingBadges: React.FC<PendingRequests> = ({ hasPermi
 
 const BADGE_BUTTON_STYLE: React.CSSProperties = { touchAction: 'manipulation', minHeight: 0, minWidth: 0 };
 
+export const MobileLeadQuestionBadge: React.FC<{ count: number; onOpen: () => void }> = ({ count, onOpen }) => {
+  const { t } = useI18n();
+  const label = count === 1 ? t('chat.leadDigest.needsYouOne') : t('chat.leadDigest.needsYouMany', { count });
+  return <button type="button" data-lead-question-badge="" aria-label={label} onClick={(event) => {
+    event.stopPropagation();
+    onOpen();
+  }} className="inline-flex h-9 shrink-0 items-center gap-0.5 text-status-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+    <Icon name="question" className="size-3" /><span className="typography-micro tabular-nums">{count}</span>
+  </button>;
+};
+
 export const MobileSessionPendingBadgeButtons: React.FC<PendingRequests & {
   onOpen: (kind: BlockingRequestKind) => void;
 }> = ({ hasPermission, hasForm, onOpen }) => {
