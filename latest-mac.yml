@@ -1,8 +1,8 @@
-version: 2.10.0-j2k.3
+version: 2.11.0-j2k.1
 files:
-  - url: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.10.0-j2k.3/OpenChamber-2.10.0-j2k.3-mac-arm64.zip
-    sha512: mHHZpNcocn5sfWhC1Mf0K1jlac2AhwMYwO46z0hT+W68is/J7s1qMyh27p1exPk1Xe3lUIwZvkvsBXEzcP4B1A==
-    size: 188632712
-path: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.10.0-j2k.3/OpenChamber-2.10.0-j2k.3-mac-arm64.zip
-sha512: mHHZpNcocn5sfWhC1Mf0K1jlac2AhwMYwO46z0hT+W68is/J7s1qMyh27p1exPk1Xe3lUIwZvkvsBXEzcP4B1A==
-releaseDate: '2026-12-19T21:53:19.000Z'
+  - url: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.11.0-j2k.1/OpenChamber-2.11.0-j2k.1-mac-arm64.zip
+    sha512: YvpnswVZAN0uK/jm+0U+HM/502F3pF4f4eUOoiuKHj10utArS5v+NDQ/L0WyhMmkHuPz7b87f4ngqRxI7/fNAg==
+    size: 196303096
+path: https://github.com/jameskorzekwa/openchamber/releases/download/desktop-v2.11.0-j2k.1/OpenChamber-2.11.0-j2k.1-mac-arm64.zip
+sha512: YvpnswVZAN0uK/jm+0U+HM/502F3pF4f4eUOoiuKHj10utArS5v+NDQ/L0WyhMmkHuPz7b87f4ngqRxI7/fNAg==
+releaseDate: '2026-12-20T01:22:57.000Z'
