@@ -10,7 +10,8 @@ import { useI18n } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { isVSCodeRuntime } from '@/lib/desktop';
 import { isSessionPinned } from '@/lib/sessionPins';
-import { getLeadAvatar } from '@/lib/sessionLead';
+import { getLeadAvatar, openLeadQuestionCount } from '@/lib/sessionLead';
+import { useLeadOverviewRequest } from '@/components/chat/column/leadOverviewRequest';
 import { getSessionGoal } from '@/lib/sessionGoalMetadata';
 import { getCurrentSessionAssist } from '@/lib/sessionAssistMetadata';
 import { openGuestSurface } from '@/lib/guests/open-surface';
@@ -41,7 +42,7 @@ import { selectBlockingBadgeSessions } from './sessionNodeItemUtils';
 import { areSessionNodeItemPropsEqual } from './sessionNodeItemMemo';
 import type { SessionNodeItemProps } from './sessionNodeItemProps';
 import { resolveSessionRowActionLayout, resolveSessionRowLines } from './sessionRowLayout';
-import { DoneHintMark, FolderGoneMark, HubOwnedMark, PendingRequestBadges, PinnedMark, SessionActionSpinner, SessionGoalMark } from './sessionRowMarks';
+import { DoneHintMark, FolderGoneMark, HubOwnedMark, LeadQuestionBadge, PendingRequestBadges, PinnedMark, SessionActionSpinner, SessionGoalMark } from './sessionRowMarks';
 import { operatorChildRemoteOwner } from '@/lib/sessionOperatorChild';
 import { sessionDetailedRowPaddingLeft, sessionTreeRowPaddingLeft } from './sessionTreeGeometry';
 import { useScrollDismissedTooltip } from './useScrollDismissedTooltip';
@@ -220,8 +221,10 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
   });
   const { isRowSelected, selectionModeEnabled } = interactions;
   const pendingBadgeCount = (hasPendingPermission ? 1 : 0) + (hasPendingForm ? 1 : 0);
+  const leadQuestionCount = openLeadQuestionCount(session);
   const badgesOpenRequests = !selectionModeEnabled;
-  const badgesAtRowEnd = badgesOpenRequests && !isTwoLineRow && pendingBadgeCount > 0;
+  const totalBadgeCount = pendingBadgeCount + (leadQuestionCount > 0 ? 1 : 0);
+  const badgesAtRowEnd = badgesOpenRequests && !isTwoLineRow && totalBadgeCount > 0 && totalBadgeCount <= 2;
   const hoverRevealsActions = !alwaysShowActions || isVSCode;
   const vscodeRoomBesideBadges = isVSCode && alwaysShowActions && badgesAtRowEnd;
   const actionLayout = resolveSessionRowActionLayout({
@@ -233,7 +236,7 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
     isTimelineRow,
     isOneLineTimelineRow,
     isSessionMenuOpen,
-    endBadgeCount: badgesAtRowEnd && hoverRevealsActions ? (pendingBadgeCount === 2 ? 2 : 1) : 0,
+    endBadgeCount: badgesAtRowEnd && hoverRevealsActions ? (totalBadgeCount >= 2 ? 2 : 1) : 0,
   });
   const openPendingRequest = (kind: BlockingRequestKind, badge: HTMLElement) => {
     const badgeSessions = timelineBadgeSessionScopes
@@ -307,9 +310,13 @@ function SessionNodeItemComponent(props: SessionNodeItemProps): React.ReactNode 
   const currentRecap = sessionRecapEnabled && !isStreaming
     ? getCurrentSessionAssist(session)?.recap || null
     : null;
-  const rowBadges = pendingBadgeCount > 0
-    ? <PendingRequestBadges hasPermission={hasPendingPermission} hasForm={hasPendingForm} onOpen={badgesOpenRequests ? openPendingRequest : undefined} />
-    : null;
+  const rowBadges = totalBadgeCount > 0 ? <>
+    <PendingRequestBadges hasPermission={hasPendingPermission} hasForm={hasPendingForm} onOpen={badgesOpenRequests ? openPendingRequest : undefined} />
+    <LeadQuestionBadge count={leadQuestionCount} onOpen={badgesOpenRequests ? () => {
+      handleSessionSelect(session.id, sessionDirectory);
+      if (sessionDirectory) useLeadOverviewRequest.getState().openQuestions(session.id, sessionDirectory);
+    } : undefined} />
+  </> : null;
   const timelinePrBadge = isTimelineRow && primaryRef ? (
     <SessionRowPrBadge
       primaryRef={primaryRef}

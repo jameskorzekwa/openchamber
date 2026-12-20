@@ -19,6 +19,7 @@ import { SubagentsPanel } from '../subagents/SubagentsPanel';
 import { LeadSettings } from './LeadResults';
 import { useOverview } from './useOverview';
 import { LeadScope } from './LeadScope';
+import { useLeadQuestionPanelRequest } from '@/hooks/useLeadOverviewRequest';
 import { useLeadView } from '@/hooks/useLeadView';
 import { useMinuteTickerNow } from '@/hooks/useDurationTicker';
 import { useI18n } from '@/lib/i18n';
@@ -188,12 +189,13 @@ function LeadEntry({ compact, activity, toggle, visible, ...props }: LeadProps &
   const panelOpen = useUIStore((state) => !standalone && shownContextModes(state.contextPanelByDirectory[dir], state.contextSurfaceZones).has('subagents'));
   const agents = useAgentsKey((key) => key === owner);
   const open = standalone ? dialog : (workspace === undefined ? panelOpen : workspace === 'lead') && !agents;
-  const openOverview = () => {
+  const openOverview = React.useCallback(() => {
     useAgentsKey.setState(null);
     if (workspace !== undefined) openMobileWorkspace({ tab: 'lead' });
     else if (standalone) setDialog(true);
     else if (!panelOpen) useUIStore.getState().openContextSurface(dir, 'subagents');
-  };
+  }, [dir, panelOpen, standalone, workspace]);
+  useLeadQuestionPanelRequest(sessionId, directory, openOverview);
   const waiting = openQuestions.length;
   const needsYou = waiting === 1 ? t('chat.leadDigest.needsYouOne') : t('chat.leadDigest.needsYouMany', { count: waiting });
   return (

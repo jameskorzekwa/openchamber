@@ -3,7 +3,7 @@ import type { Session } from '@/lib/opencode/model';
 import { nodeIdOfLocation } from '@/lib/locations/location';
 import { getLinkedIssues, isLinkedChange } from '@/lib/linkedIssues';
 import { getSessionGoal } from '@/lib/sessionGoalMetadata';
-import { isLeadSession } from '@/lib/sessionLead';
+import { isLeadSession, openLeadQuestionCount } from '@/lib/sessionLead';
 import { getSessionPinList } from '@/lib/sessionPins';
 import { getSessionWork, isDoneSuggested } from '@/lib/sessionWorkMetadata';
 import { DEFAULT_PIN_LIST, type SidebarWorkFacts } from '@/lib/sidebarSections';
@@ -15,6 +15,8 @@ export type SidebarLiveFacts = {
   blockingIds: ReadonlySet<string>;
   unreadIds: ReadonlySet<string>;
   failedIds: ReadonlySet<string>;
+  leadQuestionIds: ReadonlySet<string>;
+  knownSessionIds: ReadonlySet<string>;
 };
 
 const scheduledRunSchema = z.object({ openchamber: z.object({ kind: z.literal('scheduled') }) });
@@ -23,6 +25,7 @@ type SessionRecordFacts = {
   work: 'open' | 'done' | null;
   looksDone: boolean;
   lead: boolean;
+  leadQuestions: number;
   scheduled: boolean;
   pin: string | null;
   openGoal: boolean;
@@ -42,6 +45,7 @@ const recordFacts = (session: Session): SessionRecordFacts => {
     work: getSessionWork(session)?.state ?? null,
     looksDone: isDoneSuggested(session),
     lead: isLeadSession(session),
+    leadQuestions: openLeadQuestionCount(session),
     scheduled: scheduledRunSchema.safeParse(session.metadata).success,
     pin: getSessionPinList(session),
     openGoal: goal !== null && goal.status !== 'complete',
@@ -57,6 +61,7 @@ type SidebarPlanFacts = ReadonlySet<string>;
 
 export const EMPTY_SIDEBAR_LIVE_FACTS: SidebarLiveFacts = {
   activeIds: new Set(), blockingIds: new Set(), unreadIds: new Set(), failedIds: new Set(),
+  leadQuestionIds: new Set(), knownSessionIds: new Set(),
 };
 
 type FactsContext = {
@@ -133,7 +138,10 @@ export const buildSidebarWorkFacts = (ref: SidebarWorkRef, context: FactsContext
     inWork,
     done: !inWork && topFacts.some((facts) => facts.work === 'done'),
     running: all.some((session) => context.live.activeIds.has(session.id)),
-    needsAnswer: all.some((session) => context.live.blockingIds.has(session.id)),
+    needsAnswer: all.some((session) => context.live.blockingIds.has(session.id)
+      || (context.live.knownSessionIds.has(session.id)
+        ? context.live.leadQuestionIds.has(session.id)
+        : recordFacts(session).leadQuestions > 0)),
     unread: top.some((session) => context.live.unreadIds.has(session.id)),
     failed: top.some((session) => context.live.failedIds.has(session.id)),
     looksDone: context.doneHintEnabled && topFacts.some((facts) => facts.looksDone),
