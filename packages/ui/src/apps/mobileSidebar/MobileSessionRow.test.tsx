@@ -23,6 +23,9 @@ import { MOBILE_TREE_GEOMETRY } from './mobileSidebarGeometry';
 import { MobileSidebarActionsProvider, type MobileSidebarActions } from './mobileSidebarState';
 import { ThemeSystemContext } from '@/contexts/theme-system-context';
 import { useProjectsStore } from '@/stores/useProjectsStore';
+import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
+import { useLeadOverviewRequest } from '@/components/chat/column/leadOverviewRequest';
+import { replaceGlobalSessionStatusById } from '@/sync/global-session-status';
 
 const session = (id: string, parentID?: string): Session => {
   const base: Session = {
@@ -102,6 +105,7 @@ const askPermissionOn = async (sessionID: string): Promise<void> => {
 const askPermissionOnSubagent = (): Promise<void> => askPermissionOn('ses_subagent');
 const originalShowSubagentSessions = useSessionDisplayStore.getState().showSubagentSessions;
 const originalSessionUI = useSessionUIStore.getState();
+const originalGlobalSessions = useGlobalSessionsStore.getState();
 let opened: Array<[string, string | null | undefined]> = [];
 
 beforeEach(() => {
@@ -139,6 +143,9 @@ afterEach(async () => {
   resetSessionActivityTiming();
   useSessionDisplayStore.setState({ showSubagentSessions: originalShowSubagentSessions });
   useSessionUIStore.setState(originalSessionUI, true);
+  useGlobalSessionsStore.setState(originalGlobalSessions, true);
+  useLeadOverviewRequest.getState().cancel();
+  replaceGlobalSessionStatusById(new Map());
   takeWaitingPageReveal(null);
   await win.happyDOM.close();
   for (const [key, descriptor] of descriptors) {
@@ -171,6 +178,26 @@ test('a parent row without listed children still reports a spawned child waiting
   await render(row());
   expect(host.querySelector<HTMLElement>('[data-pending-request-badge="permission"]')).not.toBeNull();
   expect(host.querySelector('[aria-expanded]')).toBeNull();
+});
+
+test('a lead question badge appears from live metadata and its tap opens that lead', async () => {
+  await render(row(undefined, node(session('ses_parent'))));
+  expect(host.querySelector('[data-lead-question-badge]')).toBeNull();
+  const lead: Session = { ...session('ses_parent'), metadata: { openchamber: { lead: { at: 1, digest: {
+    updatedAt: 2, questions: [{ id: 'q', at: 2, title: 'Choose', about: '', question: 'Which?', options: [] }],
+  } } } } };
+  await act(async () => replaceGlobalSessionStatusById(new Map([['ses_parent', { directory: '/project', status: { type: 'busy' } }]])));
+  await act(async () => useGlobalSessionsStore.setState({ entityById: new Map([[lead.id, lead]]) }));
+  const badge = host.querySelector<HTMLButtonElement>('[data-lead-question-badge]');
+  expect(badge?.textContent).toContain('1');
+  expect(host.querySelector('[data-session-activity-indicator="running"]')).not.toBeNull();
+  await act(async () => badge?.click());
+  expect(opened).toEqual([['ses_parent', '/project']]);
+  expect(useLeadOverviewRequest.getState().request).toMatchObject({ sessionId: 'ses_parent', directory: '/project' });
+  await act(async () => useGlobalSessionsStore.setState({ entityById: new Map([[lead.id, { ...lead, metadata: {
+    openchamber: { lead: { at: 1, answered: ['q@2'], digest: { updatedAt: 2, questions: [{ id: 'q', at: 2, title: 'Choose', about: '', question: 'Which?', options: [] }] } } },
+  } }]]) }));
+  expect(host.querySelector('[data-lead-question-badge]')).toBeNull();
 });
 
 test("a session on another machine carries the server mark named for the machine, never the machine's name as text", async () => {

@@ -165,6 +165,17 @@ export const getLeadDigest = (session: Pick<Session, 'metadata' | 'parentID'> | 
   return visible;
 };
 
+const openQuestionCountByMetadata = new WeakMap<Metadata, number>();
+
+export const openLeadQuestionCount = (session: Pick<Session, 'metadata' | 'parentID'> | null | undefined): number => {
+  if (!session?.metadata || session.parentID) return 0;
+  const cached = openQuestionCountByMetadata.get(session.metadata);
+  if (cached !== undefined) return cached;
+  const count = getLeadDigest(session)?.questions.length ?? 0;
+  openQuestionCountByMetadata.set(session.metadata, count);
+  return count;
+};
+
 const storedLead = (metadata: Metadata) => {
   const namespace = openchamberSchema.safeParse(metadata).data?.openchamber ?? {};
   return { namespace, stored: z.record(z.string(), z.json()).safeParse(namespace.lead).data ?? {} };

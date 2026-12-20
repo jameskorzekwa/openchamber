@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Metadata, Session } from '@/lib/opencode/model';
 
 import { derivedLeadAvatar } from './leadAvatar';
-import { getLeadAvatar, getLeadDigest, isLeadSession, leadReplySchema, leadReplyText, readSessionReport, withDismissedSuggestions, withLeadAvatar, withSessionLead } from './sessionLead';
+import { getLeadAvatar, getLeadDigest, isLeadSession, leadReplySchema, leadReplyText, openLeadQuestionCount, readSessionReport, withDismissedSuggestions, withLeadAvatar, withSessionLead } from './sessionLead';
 
 const lead = (digest: Metadata, dismissed: string[] = [], answered?: string[]): Metadata => {
   const stored: Metadata = { at: 1, digest, dismissed };
@@ -24,6 +24,17 @@ const question = (id: string): Metadata => ({
 });
 
 describe('lead digest', () => {
+  test('counts only open revisions on lead records, and rereads replacement metadata', () => {
+    const digest = { questions: [question('q')], updatedAt: 10 };
+    const pending = session(lead(digest));
+    expect(openLeadQuestionCount(pending)).toBe(1);
+    expect(openLeadQuestionCount(pending)).toBe(1);
+    expect(openLeadQuestionCount({ ...pending, parentID: 'parent' })).toBe(0);
+    expect(openLeadQuestionCount(session(lead(digest, [], ['q@7'])))).toBe(0);
+    expect(openLeadQuestionCount(session({}))).toBe(0);
+    expect(openLeadQuestionCount(session(lead({ updatedAt: 11 })))).toBe(0);
+  });
+
   test('reads question cards, tracks and dated news, and hides the answered revision of a question and dismissed suggestions', () => {
     const metadata = lead({
       questions: [question('relay'), question('license')],

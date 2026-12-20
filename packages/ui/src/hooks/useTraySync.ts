@@ -41,6 +41,7 @@ import { isSessionDirectoryAdmitted } from '@/sync/session-admission-rule';
 import { CHAT_DRAFT_PROJECT_ID, isChatDirectoryPath } from '@/lib/chatDirectories';
 import { spaceIdOfLocation } from '@/lib/locations/location';
 import { getSessionPinList, isSessionPinned } from '@/lib/sessionPins';
+import { openLeadQuestionCount } from '@/lib/sessionLead';
 import { useSessionPinnedStore } from '@/stores/useSessionPinnedStore';
 import { sessionHasSidebarRow } from '@/lib/sidebarSessionRows';
 import { resolveSessionNestingParentId } from '@/lib/sessionWorkLineage';
@@ -342,6 +343,8 @@ const buildSnapshot = (instanceName: string, includeTray: boolean): TraySnapshot
     }
     const live: SidebarLiveFacts = {
       activeIds: openTurnIds,
+      knownSessionIds: new Set(familySessions.map((session) => session.id)),
+      leadQuestionIds: new Set(familySessions.filter((session) => openLeadQuestionCount(session) > 0).map((session) => session.id)),
       blockingIds: new Set([...useGlobalBlockingRequestsStore.getState().bySession].flatMap(([sessionId, pending]) => (
         pending.permissions.length + pending.forms.length + pending.pages.length > 0 ? [sessionId] : []
       ))),

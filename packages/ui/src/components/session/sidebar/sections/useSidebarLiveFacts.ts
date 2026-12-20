@@ -6,6 +6,7 @@ import { collectOpenTurnSessionIds, useGlobalSessionStatusStore } from '@/sync/g
 import { usePrWatchStore } from '@/sync/pr-watch';
 import { useExtensionWaitsStore } from '@/sync/extension-waits';
 import { isSessionUnread } from '@/sync/session-unread';
+import { openLeadQuestionCount } from '@/lib/sessionLead';
 import { useWorkflowActivityStore } from '@/sync/workflow-activity';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
@@ -30,12 +31,16 @@ const EMPTY_EXTENSION_WAITS: ExtensionWaitMap = new Map();
 const selectTurnOutcomeKey = (state: ReturnType<typeof useGlobalSessionsStore.getState>): string => {
   const unread: string[] = [];
   const failed: string[] = [];
+  const leadQuestions: string[] = [];
+  const known: string[] = [];
   for (const session of state.entityById.values()) {
+    known.push(session.id);
     if (session.parentID || session.time.archived !== undefined) continue;
     if (isSessionUnread(session)) unread.push(session.id);
     if (session.outcome === 'failed') failed.push(session.id);
+    if (openLeadQuestionCount(session) > 0) leadQuestions.push(session.id);
   }
-  return `${unread.sort().join(',')}|${failed.sort().join(',')}`;
+  return `${unread.sort().join(',')}|${failed.sort().join(',')}|${leadQuestions.sort().join(',')}|${known.sort().join(',')}`;
 };
 
 export const useSidebarLiveFacts = (enabled: boolean): SidebarLiveFacts => {
@@ -49,7 +54,7 @@ export const useSidebarLiveFacts = (enabled: boolean): SidebarLiveFacts => {
   const outcomeKey = useGlobalSessionsStore(React.useCallback((state) => (enabled ? selectTurnOutcomeKey(state) : ''), [enabled]));
   return React.useMemo(() => {
     if (!enabled) return EMPTY_SIDEBAR_LIVE_FACTS;
-    const [unread = '', failed = ''] = outcomeKey.split('|');
+    const [unread = '', failed = '', leadQuestions = '', known = ''] = outcomeKey.split('|');
     const openTurnIds = collectOpenTurnSessionIds(activeIds, [workflowIds, shellIds, imageIds, prWatches.keys(), extensionWaits.keys()]);
     return {
       activeIds: openTurnIds,
@@ -58,6 +63,8 @@ export const useSidebarLiveFacts = (enabled: boolean): SidebarLiveFacts => {
       ))),
       unreadIds: new Set(unread ? unread.split(',').filter((sessionId) => !openTurnIds.has(sessionId)) : []),
       failedIds: new Set(failed ? failed.split(',') : []),
+      leadQuestionIds: new Set(leadQuestions ? leadQuestions.split(',') : []),
+      knownSessionIds: new Set(known ? known.split(',') : []),
     };
   }, [activeIds, blocking, enabled, extensionWaits, imageIds, outcomeKey, prWatches, shellIds, workflowIds]);
 };

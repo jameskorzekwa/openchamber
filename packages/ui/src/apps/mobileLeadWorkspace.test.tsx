@@ -14,6 +14,7 @@ test('Open overview in compact mobile chat uses the same drawer as Workflows', a
   const { useSessionUIStore } = await import('@/sync/session-ui-store');
   const { getSyncChildStores } = await import('@/sync/sync-refs');
   const { useProjectsStore } = await import('@/stores/useProjectsStore');
+  const { useLeadOverviewRequest } = await import('@/components/chat/column/leadOverviewRequest');
   const previousUi = useUIStore.getState();
   const previousSession = useSessionUIStore.getState();
   const directory = '/mobile-lead';
@@ -45,7 +46,9 @@ test('Open overview in compact mobile chat uses the same drawer as Workflows', a
     const store = getSyncChildStores().ensureChild(directory, { bootstrap: false });
     await act(async () => store.setState({ session: [{
       id: sessionId, directory, projectID: 'mobile', title: 'Release', time: { created: 1, updated: 1 },
-      metadata: { openchamber: { lead: { at: 1 } } },
+      metadata: { openchamber: { lead: { at: 1, digest: {
+        updatedAt: 2, questions: [{ id: 'q', at: 2, title: 'Choose release', about: '', question: 'Which?', options: [] }],
+      } } } },
       cost: 0, tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
     }] }));
     const click = async (selector: string) => {
@@ -61,10 +64,19 @@ test('Open overview in compact mobile chat uses the same drawer as Workflows', a
     await click('[role="tab"][aria-label="Overview"]');
     expect(document.querySelector('[data-lead-settings]')).not.toBeNull();
     expect(document.querySelector('[data-lead-digest]')?.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => useLeadOverviewRequest.getState().openQuestions(sessionId, directory));
+    expect(document.querySelector('[data-lead-scope]')?.getAttribute('data-lead-scope')).toBe('questions');
+    const back = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === 'All directions');
+    if (!back) throw new Error('Missing All navigation');
+    await act(async () => back.click());
+    expect(document.querySelector('[data-lead-scope]')?.getAttribute('data-lead-scope')).toBe('overview');
+    await act(async () => useLeadOverviewRequest.getState().openQuestions(sessionId, directory));
+    expect(document.querySelector('[data-lead-scope]')?.getAttribute('data-lead-scope')).toBe('questions');
   } finally {
     await act(async () => root.unmount());
     useUIStore.setState(previousUi);
     useSessionUIStore.setState(previousSession);
+    useLeadOverviewRequest.getState().cancel();
     await dom.restore();
   }
 });

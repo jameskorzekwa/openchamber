@@ -10,8 +10,9 @@ import { useExtensionWaitsStore } from '@/sync/extension-waits';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { isSessionUnread } from '@/sync/session-unread';
 import { getBtwSessionID } from '@/lib/sessionBtwMetadata';
+import { openLeadQuestionCount } from '@/lib/sessionLead';
 
-export type CollapsedActivityState = 'permission' | 'form' | 'failed' | 'active' | 'unread' | null;
+export type CollapsedActivityState = 'permission' | 'form' | 'lead' | 'failed' | 'active' | 'unread' | null;
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
@@ -179,5 +180,13 @@ export const useCollapsedSessionActivityState = ({
     }
     return result;
   }, [enabled, blockingIds]));
-  return blocked ?? (outcome === 'failed' ? 'failed' : null) ?? running ?? outcome;
+  const leadQuestions = useGlobalSessionsStore(React.useCallback((state): boolean => {
+    if (!enabled) return false;
+    const visit = (node: SessionNode): boolean => {
+      if (openLeadQuestionCount(state.entityById.get(node.session.id) ?? node.session) > 0) return true;
+      return node.children.some(visit);
+    };
+    return nodes.some(visit);
+  }, [enabled, nodes]));
+  return blocked ?? (leadQuestions ? 'lead' : null) ?? (outcome === 'failed' ? 'failed' : null) ?? running ?? outcome;
 };

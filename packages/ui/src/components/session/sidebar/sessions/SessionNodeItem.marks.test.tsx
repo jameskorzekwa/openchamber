@@ -169,6 +169,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  replaceGlobalSessionStatusById(new Map());
   useProjectsStore.setState(originalProjects, true);
   useGitStore.setState(originalGit, true);
   useGlobalSessionsStore.setState(originalSessions, true);
@@ -261,6 +262,36 @@ test('a row draws two marks in catalog order, each named by its extension', asyn
   await render(rowProps());
   expect(drawn()).toEqual(['CI Watch: Checks passed', 'Deploy Log: Deployed']);
   expect(host.textContent).not.toContain('+1');
+});
+
+test('an unselected lead row shows its open questions while running and follows the badge', async () => {
+  const props = rowProps();
+  props.node.session.metadata = { openchamber: { lead: { at: 1, digest: {
+    updatedAt: 2, questions: [{ id: 'q1', at: 2, title: 'Choose release', about: '', question: 'Which?', options: [] }],
+  } } } };
+  await act(async () => replaceGlobalSessionStatusById(new Map([['ses_row', { status: { type: 'busy' }, directory: '/project-a' }]])));
+  await render(props);
+  const badge = host.querySelector<HTMLButtonElement>('[data-lead-question-badge]');
+  expect(badge?.textContent).toContain('1');
+  expect(host.querySelector('[data-session-activity-indicator="running"]')).not.toBeNull();
+  await act(async () => badge?.click());
+  expect(selected).toEqual([{ sessionId: 'ses_row', directory: '/project-a' }]);
+  await act(async () => replaceGlobalSessionStatusById(new Map()));
+});
+
+test('an off-screen lead row updates its count from the shared session record', async () => {
+  const props = rowProps();
+  const withQuestions = { ...props.node.session, metadata: { openchamber: { lead: { at: 1, digest: {
+    updatedAt: 3, questions: [{ id: 'q', at: 3, title: 'Choose', about: '', question: 'Which?', options: [] }],
+  } } } } };
+  await render(props);
+  expect(host.querySelector('[data-lead-question-badge]')).toBeNull();
+  await act(async () => useGlobalSessionsStore.setState({ entityById: new Map([[withQuestions.id, withQuestions]]) }));
+  expect(host.querySelector('[data-lead-question-badge]')?.textContent).toContain('1');
+  await act(async () => useGlobalSessionsStore.setState({ entityById: new Map([[withQuestions.id, {
+    ...withQuestions, metadata: { openchamber: { lead: { at: 1 } } },
+  }]]) }));
+  expect(host.querySelector('[data-lead-question-badge]')).toBeNull();
 });
 
 test('a mark set while the row is shown appears, and one set on another row leaves this row alone', async () => {
