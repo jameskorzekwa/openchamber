@@ -34,7 +34,7 @@ export function CollapsedActivityIndicator({
           className={cn('inline-flex shrink-0 items-center text-status-warning', className)}
           aria-label={label}
         >
-          <PendingRequestIcon kind={state} />
+          <PendingRequestIcon kind={state === 'permission' ? 'permission' : 'form'} />
         </span>
       </RowMarkTooltip>
     );
