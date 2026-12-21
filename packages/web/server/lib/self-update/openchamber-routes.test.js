@@ -232,7 +232,7 @@ describe('OpenChamber desktop host update route', () => {
     ['a desktop release ahead of npm', '2.9.1', '2.10.0'],
     ['a Canary build', '2.10.0', '2.10.1-canary.20261219.64'],
   ])('passes on %s offered by a host whose desktop app is closed, without asking npm', async (_name, currentVersion, version) => {
-    packageManager.checkForUpdates.mockResolvedValue({ available: false, currentVersion });
+    checkForUpdates.mockResolvedValue({ available: false, currentVersion });
     const desktopUpdater = {
       check: vi.fn(async () => ({ available: true, currentVersion, version, installBlocked: 'desktop-host' })),
       install: vi.fn(),
@@ -248,7 +248,7 @@ describe('OpenChamber desktop host update route', () => {
       packageManager: 'electron',
       updateOwner: 'electron-updater',
     });
-    expect(packageManager.checkForUpdates).not.toHaveBeenCalled();
+    expect(checkForUpdates).not.toHaveBeenCalled();
   });
 
   it('answers a failed desktop release lookup with an error, not with "up to date"', async () => {
@@ -263,7 +263,7 @@ describe('OpenChamber desktop host update route', () => {
 
     const response = await request(app).get('/api/openchamber/update-check?appType=web').expect(500);
     expect(response.body.error).toBe(failure);
-    expect(packageManager.checkForUpdates).not.toHaveBeenCalled();
+    expect(checkForUpdates).not.toHaveBeenCalled();
   });
 
   it('installs through electron-updater and restarts after responding', async () => {
