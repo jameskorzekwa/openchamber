@@ -24,7 +24,7 @@ import { parseSendConfig, switchesQueuedModel, type QueueSendConfig } from './se
 import { createEnqueueCancels, isClientKey, parseClientKey } from './enqueue-cancels.js';
 import { createSendFailures, failureMessage } from './send-failures.js';
 import { createScheduledSends } from './scheduled-sends.js';
-import { dispatchQueuedCompact, parseQueuedCompact, publicQueuedCompactFields, restoredQueuedCompactState, UnconfirmedCompactError, type QueuedCompactFields, type QueuedCompactState } from './queued-compact.js';
+import { dispatchQueuedCompact, parseQueuedCompact, restoredQueuedCompactState, UnconfirmedCompactError, type QueuedCompactFields, type QueuedCompactState } from './queued-compact.js';
 
 const QUEUE_FILE_NAME = 'message-queue.json';
 const QUEUE_FILE_VERSION = 1;
