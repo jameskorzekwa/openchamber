@@ -149,7 +149,6 @@ const ShellRow: React.FC<{
               )}
             >
               <BackgroundRowIcon name="terminal-box" />
-              {showWaiting ? <AgentWaitingLabel /> : null}
               {title ? (
                 <ShellCallLabel
                   title={title}
@@ -181,6 +180,7 @@ const ShellRow: React.FC<{
             </ScrollableOverlay>
           </TooltipContent>
         </Tooltip>
+        {showWaiting ? <AgentWaitingLabel /> : null}
         <ShellElapsed startedAt={shell.startedAt} />
         {onOpenOutput ? (
           <Tooltip>
