@@ -509,7 +509,7 @@ describe('BackgroundShellsStrip', () => {
     try {
       await start(shell('sh_1', 'ses_root', 'bun run dev'));
       await startImage('image_1', 'ses_child', '/tmp/images/hero');
-      const header = buttons().find((item) => item.textContent === 'In the background: 2');
+      const header = buttons().find((item) => item.textContent === 'Agent waitingIn the background: 2');
       await act(async () => header?.click());
       expect(header?.getAttribute('aria-expanded')).toBe('true');
       expect(host.textContent).toContain('Generating an image');
