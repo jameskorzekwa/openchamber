@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { readBackgroundShellIDFromMetadata, readShellCancellation, shellTitleFromCallInput, type RunningShell, type ShellEnd } from '@/lib/opencode/background-shell';
 import type { SyncEvent } from '@/lib/opencode/events';
 import type { Part } from '@/lib/opencode/model';
+import { onShellsGoneFromOpencode } from '@/lib/opencode/stop-background-shells';
 import { normalizeProjectPath } from '@/lib/projectResolution';
 
 
@@ -300,6 +301,23 @@ export const replaceDirectoryShells = (rawDirectory: string, shells: readonly Ru
   if (draft) publish(draft, ended.length > 0 ? withEnded(state.ended, ended) : null);
   for (const shell of ended) settleWaiters.get(shell.id)?.resolve('ended');
 };
+
+export const forgetShellsGoneFromOpencode = (shellIDs: readonly string[]): void => {
+  const state = useBackgroundShellsStore.getState();
+  let draft: Map<string, TrackedShell> | null = null;
+  const ended: EndedShell[] = [];
+  for (const shellID of shellIDs) {
+    const shell = state.byId.get(shellID);
+    if (!shell) continue;
+    draft ??= new Map(state.byId);
+    draft.delete(shellID);
+    ended.push(endedFrom(shell, null, Date.now()));
+  }
+  if (draft) publish(draft, withEnded(state.ended, ended));
+  for (const shell of ended) settleWaiters.get(shell.id)?.resolve('ended');
+};
+
+onShellsGoneFromOpencode(forgetShellsGoneFromOpencode);
 
 export const backgroundShellRevision = (): number => revision;
 
