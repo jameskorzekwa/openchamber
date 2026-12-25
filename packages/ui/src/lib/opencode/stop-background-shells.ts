@@ -10,7 +10,7 @@ export type StopBackgroundShellsParams = {
 export type ShellStopHost = {
   clientFor: (directory?: string | null) => OpenCodeClient
   call: <T>(operation: string, run: () => Promise<T>) => Promise<T>
-  callUnlessGone: <T>(operation: string, goneTag: string, run: () => Promise<T>) => Promise<T | null>
+  callUnlessGone: <T>(operation: string, goneTags: readonly string[], run: () => Promise<T>) => Promise<T | null>
   ownsRuntime: () => boolean
 }
 
@@ -43,16 +43,31 @@ export async function stopBackgroundShells(host: ShellStopHost, params: StopBack
   )
   ensureRuntime()
   const gone: string[] = []
+  const listed = new Map<string, Promise<ReadonlySet<string> | null>>()
+  // external: https://github.com/anomalyco/opencode/blob/v2.6.7/packages/protocol/src/groups/shell.ts shell.remove answers 204 for a command OpenCode no longer has and sends no shell.exited for it, and 404 LocationNotFoundError when its folder was removed; only the folder's list tells whether a command still runs.
+  const runningIn = (directory: string) => {
+    const known = listed.get(directory)
+    if (known) return known
+    const read = host.callUnlessGone("shell.list", ["LocationNotFoundError"], () => host.clientFor(directory).shell.list())
+      .then((response) => new Set((response?.data ?? []).flatMap((info) => (info.status === "running" ? [String(info.id)] : []))), () => null)
+    listed.set(directory, read)
+    return read
+  }
   const remove = async (shell: ShellToStop) => {
     ensureRuntime()
-    // external: https://github.com/anomalyco/opencode/blob/v2.4.1/packages/protocol/src/groups/shell.ts shell.remove answers 404 ShellNotFoundError for a command that ended or was started before the server restarted: it is stopped already.
-    const removed = await host.callUnlessGone("shell.remove", "ShellNotFoundError", () =>
+    const removed = await host.callUnlessGone("shell.remove", ["LocationNotFoundError", "ShellNotFoundError"], () =>
       host.clientFor(shell.shellDirectory).shell.remove({ id: shell.shellID }).then(() => true))
     if (!removed) gone.push(shell.shellID)
   }
-  const removals = await Promise.allSettled(params.shells.map((shell) => (jobs.has(shell.shellID)
-    ? host.clientFor(shell.shellDirectory).experimental.job.cancel({ id: shell.shellID, quiet: true }).catch(() => remove(shell))
-    : remove(shell))))
+  const stop = async (shell: ShellToStop) => {
+    ensureRuntime()
+    const running = await runningIn(shell.shellDirectory)
+    if (running && !running.has(shell.shellID)) return void gone.push(shell.shellID)
+    ensureRuntime()
+    if (!jobs.has(shell.shellID)) return remove(shell)
+    return host.clientFor(shell.shellDirectory).experimental.job.cancel({ id: shell.shellID, quiet: true }).then(() => undefined, () => remove(shell))
+  }
+  const removals = await Promise.allSettled(params.shells.map(stop))
   if (gone.length > 0) shellsGoneListeners.forEach((listener) => listener(gone))
   const failure = removals.find((result) => result.status === "rejected")
   if (failure) throw failure.reason

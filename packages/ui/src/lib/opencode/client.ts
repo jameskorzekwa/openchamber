@@ -202,9 +202,9 @@ async function call<T>(operation: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
-const callUnlessGone = <T>(operation: string, goneTag: string, run: () => Promise<T>): Promise<T | null> =>
+const callUnlessGone = <T>(operation: string, goneTags: readonly string[], run: () => Promise<T>): Promise<T | null> =>
   call(operation, run).catch((error) => {
-    if (error instanceof OpencodeApiError && error.tag === goneTag) return null
+    if (error instanceof OpencodeApiError && error.tag !== undefined && goneTags.includes(error.tag)) return null
     throw error
   })
 
@@ -1587,7 +1587,7 @@ class OpencodeService {
 
   async listRunningShells(directory: string): Promise<{ directory: string; shells: RunningShell[] }> {
     // external: https://github.com/anomalyco/opencode/blob/v2.4.1/packages/protocol/src/groups/location.ts shell.list answers 404 LocationNotFoundError for a folder that was removed (a deleted worktree): nothing runs there.
-    const response = await callUnlessGone("shell.list", "LocationNotFoundError", () => this.clientFor(directory).shell.list())
+    const response = await callUnlessGone("shell.list", ["LocationNotFoundError"], () => this.clientFor(directory).shell.list())
     if (!response) return { directory, shells: [] }
     return {
       directory: response.location.directory ?? directory,
