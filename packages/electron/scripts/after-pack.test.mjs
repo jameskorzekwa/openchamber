@@ -51,6 +51,7 @@ const packagedFixture = (t) => {
   const web = 'node_modules/@openchamber/web';
   const packed = [
     'dist-bundle/entry.mjs', 'dist-bundle/main.mjs', 'dist-bundle/early-startup.mjs',
+    'dist-bundle/linux-window-blur-start.mjs',
     'dist-bundle/service.mjs', 'dist-bundle/agent.mjs', 'dist-bundle/server-build.json',
     'preload.cjs', 'browser-panel-preload.cjs', 'package.json',
     `${web}/package.json`, `${web}/build/server/index.js`, `${web}/build/server/index.js.map`,
