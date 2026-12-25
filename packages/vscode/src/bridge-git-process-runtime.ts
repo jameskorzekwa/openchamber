@@ -32,7 +32,8 @@ const resolveSshAuthSock = async (): Promise<string | undefined> => {
     return undefined;
   }
 
-  const gpgSock = path.join(os.homedir(), '.gnupg', 'S.gpg-agent.ssh');
+  // Node's `os.homedir()` follows the current HOME; Bun's keeps the one the process started with.
+  const gpgSock = path.join(process.env.HOME || os.homedir(), '.gnupg', 'S.gpg-agent.ssh');
   if (await isSocketPath(gpgSock)) {
     return gpgSock;
   }

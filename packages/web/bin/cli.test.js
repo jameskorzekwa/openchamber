@@ -2275,7 +2275,10 @@ describe('openchamber update', () => {
         const { commands } = await import(${JSON.stringify(new URL('./cli.js', import.meta.url).href)});
         await commands.update({ quiet: true });
         await assert.rejects(fetch('http://openchamber.invalid/'));
-        assert.notEqual(tls.getCACertificates('default').length, 0);
+        const system = tls.getCACertificates('system');
+        assert.deepEqual(new Set(tls.getCACertificates('default')), new Set(system));
+        // SSL_CERT_FILE is the system store on Linux only; a clean Mac keychain adds no certificate.
+        if (process.platform === 'linux') assert.notEqual(system.length, 0);
         process.exit(0);
       `], { env, encoding: 'utf8', timeout: 25_000 });
       expect(result.status, result.stderr).toBe(0);

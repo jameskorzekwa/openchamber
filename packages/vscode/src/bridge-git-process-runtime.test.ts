@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { execGit, stopGitProcesses } from './bridge-git-process-runtime';
@@ -101,6 +102,25 @@ test('a read deadline counts the SSH agent lookup and starts no Git after it', {
     for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
     for (const pid of await readPids(marker)) if (alive(pid)) process.kill(pid, 'SIGKILL');
     await removeWhenReleased(cwd);
+  }
+});
+
+test('looks for the gpg agent socket in the current HOME', { skip: process.platform === 'win32' }, async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'oc-agent-'));
+  const socket = path.join(home, '.gnupg/S.gpg-agent.ssh');
+  const agent = net.createServer();
+  const saved = { HOME: process.env.HOME, SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK };
+  try {
+    await fs.mkdir(path.dirname(socket));
+    await new Promise<void>((resolve, reject) => { agent.once('error', reject).listen(socket, resolve); });
+    process.env.HOME = home;
+    delete process.env.SSH_AUTH_SOCK;
+    const result = await execGit(['-e', 'process.stdout.write(process.env.SSH_AUTH_SOCK ?? "")'], home, { binary: process.execPath });
+    assert.equal(result.stdout, socket);
+  } finally {
+    for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    await new Promise((resolve) => agent.close(resolve));
+    await fs.rm(home, { recursive: true, force: true });
   }
 });
 
