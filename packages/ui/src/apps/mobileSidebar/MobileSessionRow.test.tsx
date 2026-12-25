@@ -25,7 +25,6 @@ import { ThemeSystemContext } from '@/contexts/theme-system-context';
 import { useProjectsStore } from '@/stores/useProjectsStore';
 import { useGlobalSessionsStore } from '@/stores/useGlobalSessionsStore';
 import { useLeadOverviewRequest } from '@/components/chat/column/leadOverviewRequest';
-import { replaceGlobalSessionStatusById } from '@/sync/global-session-status';
 
 const session = (id: string, parentID?: string): Session => {
   const base: Session = {

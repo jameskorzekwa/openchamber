@@ -66,8 +66,8 @@ test('Open overview in compact mobile chat uses the same drawer as Workflows', a
     expect(document.querySelector('[data-lead-digest]')?.getAttribute('aria-expanded')).toBe('true');
     await act(async () => useLeadOverviewRequest.getState().openQuestions(sessionId, directory));
     expect(document.querySelector('[data-lead-scope]')?.getAttribute('data-lead-scope')).toBe('questions');
-    const back = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent?.trim() === 'All directions');
-    if (!back) throw new Error('Missing All navigation');
+    const back = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-lead-scope] button')).find((button) => button.textContent?.trim() === 'Summary');
+    if (!back) throw new Error('Missing the way back to the summary');
     await act(async () => back.click());
     expect(document.querySelector('[data-lead-scope]')?.getAttribute('data-lead-scope')).toBe('overview');
     await act(async () => useLeadOverviewRequest.getState().openQuestions(sessionId, directory));
