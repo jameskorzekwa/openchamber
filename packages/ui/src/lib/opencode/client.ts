@@ -66,7 +66,8 @@ import {
 } from "./model"
 import { ascendingId } from "./ids"
 import { matchSkillMentions, type SkillAttachmentRef, type SkillMentions } from "./skill-mentions"
-import { runningShellFromWire, shellCancellationNote, type RunningShell, type ShellToStop } from "./background-shell"
+import { runningShellFromWire, type RunningShell } from "./background-shell"
+import { stopBackgroundShells, type StopBackgroundShellsParams } from "./stop-background-shells"
 import { runningImageJobFromWire, type RunningImageJob } from "./background-image"
 import { writeTempFiles, type TempFileResult, type TempFileSource } from "./temp-files"
 import { subagentCancellationNote } from "./subagent-run"
@@ -200,6 +201,12 @@ async function call<T>(operation: string, run: () => Promise<T>): Promise<T> {
     throw normalizeOpencodeError(operation, error)
   }
 }
+
+const callUnlessGone = <T>(operation: string, goneTag: string, run: () => Promise<T>): Promise<T | null> =>
+  call(operation, run).catch((error) => {
+    if (error instanceof OpencodeApiError && error.tag === goneTag) return null
+    throw error
+  })
 
 
 const ABSOLUTE_URL_PATTERN = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//
@@ -1580,7 +1587,9 @@ class OpencodeService {
   }
 
   async listRunningShells(directory: string): Promise<{ directory: string; shells: RunningShell[] }> {
-    const response = await call("shell.list", () => this.clientFor(directory).shell.list())
+    // external: https://github.com/anomalyco/opencode/blob/v2.4.1/packages/protocol/src/groups/location.ts shell.list answers 404 LocationNotFoundError for a folder that was removed (a deleted worktree): nothing runs there.
+    const response = await callUnlessGone("shell.list", "LocationNotFoundError", () => this.clientFor(directory).shell.list())
+    if (!response) return { directory, shells: [] }
     return {
       directory: response.location.directory ?? directory,
       shells: response.data.flatMap((info) => runningShellFromWire(info) ?? []),
@@ -1603,34 +1612,8 @@ class OpencodeService {
     return { output: page.output, cursor: page.cursor, skipped: cursor === undefined && start > 0 }
   }
 
-  async stopBackgroundShells(params: {
-    sessionID: string
-    sessionDirectory?: string | null
-    shells: readonly [ShellToStop, ...ShellToStop[]]
-  }): Promise<void> {
-    const ownsRuntime = captureRuntimeInstance()
-    const note = shellCancellationNote(params.shells)
-    // external: https://github.com/anomalyco/opencode/blob/v2.4.1/packages/protocol/src/groups/job.ts job.cancel (2.4.0) reports an agent's command as cancelled; a command the user ran is no job, and a server without job.list (before 2.3) or job.cancel (before 2.4) gets its shells removed.
-    const jobs = await this.clientFor(params.sessionDirectory).experimental.job.list({ status: "running" })
-      .then((running) => new Set(running.map((job) => job.id)), () => new Set<string>())
-    const ensureRuntime = () => { if (!ownsRuntime()) throw new Error("Commands were not stopped because the runtime changed.") }
-    ensureRuntime()
-    await call("session.synthetic", () =>
-      this.clientFor(params.sessionDirectory).session.synthetic({
-        sessionID: params.sessionID,
-        text: note.text,
-        description: note.description,
-        metadata: note.metadata,
-        resume: false,
-      }),
-    )
-    ensureRuntime()
-    const remove = async (shell: ShellToStop) => { ensureRuntime(); return call("shell.remove", () => this.clientFor(shell.shellDirectory).shell.remove({ id: shell.shellID })) }
-    const removals = await Promise.allSettled(params.shells.map((shell) => (jobs.has(shell.shellID)
-      ? this.clientFor(shell.shellDirectory).experimental.job.cancel({ id: shell.shellID, quiet: true }).catch(() => remove(shell))
-      : remove(shell))))
-    const failure = removals.find((result) => result.status === "rejected")
-    if (failure) throw failure.reason
+  async stopBackgroundShells(params: StopBackgroundShellsParams): Promise<void> {
+    return stopBackgroundShells({ clientFor: (directory) => this.clientFor(directory), call, callUnlessGone, ownsRuntime: captureRuntimeInstance() }, params)
   }
 
   async stopSubagent(params: {

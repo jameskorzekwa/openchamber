@@ -8,6 +8,7 @@ import {
   applyBackgroundShellEvents,
   backgroundShellRevision,
   directoriesWithRunningShells,
+  forgetShellsGoneFromOpencode,
   refreshBackgroundShells,
   replaceDirectoryShells,
   resetBackgroundShells,
@@ -116,6 +117,20 @@ describe('background shell index', () => {
     resolve({ directory: '/repo', shells: [shell('sh_stale')] });
     await pending;
     expect(ids()).toEqual([]);
+  });
+
+  test('commands OpenCode no longer has leave the list as ended, and the rest stay', () => {
+    applyBackgroundShellEvents('/repo', [started(shell('sh_dead')), started(shell('sh_live'))]);
+    forgetShellsGoneFromOpencode(['sh_dead', 'sh_unknown']);
+    expect(ids()).toEqual(['sh_live']);
+    expect([...useBackgroundShellsStore.getState().ended.keys()]).toEqual(['sh_dead']);
+  });
+
+  test('a removed folder, which lists nothing, drops the commands shown for it', async () => {
+    applyBackgroundShellEvents('/repo/gone', [started(shell('sh_dead'))]);
+    applyBackgroundShellEvents('/repo', [started(shell('sh_live'))]);
+    await refreshBackgroundShells('/repo/gone', async (directory) => ({ directory, shells: [] }));
+    expect(ids()).toEqual(['sh_live']);
   });
 
   test('a list replaces the directory OpenCode answered for, which its events carry', async () => {

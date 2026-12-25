@@ -5,6 +5,7 @@ import { adoptRelayTunnel, deactivateRelayTunnel } from "@/lib/relay/runtime-tun
 import type { RelayTunnelClient } from "@/lib/relay/tunnel-client"
 import { useSpacesStore } from "@/lib/spaces/spaces-store"
 import type { Session } from './model'
+import { applyBackgroundShellEvents, resetBackgroundShells, useBackgroundShellsStore } from '@/sync/background-shells'
 
 // The generated `@opencode/client` runs for real here; only the runtime
 // transport (`runtimeFetch`) and runtime identity are replaced. That keeps
@@ -2313,6 +2314,18 @@ describe("a subagent transcript showing a message its parent stores", () => {
   })
 })
 
+describe("listRunningShells", () => {
+  test("a folder OpenCode no longer has runs nothing", async () => {
+    responses.push(json({ _tag: "LocationNotFoundError", location: { directory: "/repo/gone" }, message: "Location not found: /repo/gone" }, 404))
+    expect(await opencodeClient.listRunningShells("/repo/gone")).toEqual({ directory: "/repo/gone", shells: [] })
+  })
+
+  test("another missing answer is still an error", async () => {
+    responses.push(json({ _tag: "SessionNotFoundError", message: "gone" }, 404))
+    await expect(opencodeClient.listRunningShells("/repo/app")).rejects.toThrow("shell.list failed")
+  })
+})
+
 describe("stopBackgroundShells", () => {
   const shells = [
     { shellID: "sh_1", shellDirectory: "/repo/app", command: "sleep 100" },
@@ -2352,6 +2365,33 @@ describe("stopBackgroundShells", () => {
       "POST /api/experimental/job/sh_1/cancel",
       "DELETE /api/shell/sh_1",
     ])
+  })
+
+  test("a command OpenCode no longer has counts as stopped and leaves the list of running commands", async () => {
+    const running = (id: string) => ({ type: "shell.started" as const, properties: { shell: { id, sessionID: "ses_1", command: id, file: `/tmp/${id}.out`, startedAt: 1 } } })
+    applyBackgroundShellEvents("/repo/app", [running("sh_1"), running("sh_2")])
+    responses.push(
+      runningJobs(),
+      json({ id: "syn_1" }),
+      json({ _tag: "ShellNotFoundError", id: "sh_1", message: "Shell command not found: sh_1" }, 404),
+      noContent(),
+    )
+    await opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells })
+    expect(requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
+      "GET /api/experimental/job",
+      "POST /api/session/ses_1/synthetic",
+      "DELETE /api/shell/sh_1",
+      "DELETE /api/shell/sh_2",
+    ])
+    expect([...useBackgroundShellsStore.getState().byId.keys()]).toEqual(["sh_2"])
+    resetBackgroundShells()
+  })
+
+  test("another failure to stop is still an error", async () => {
+    responses.push(runningJobs(), json({ id: "syn_1" }), json({ _tag: "ServiceUnavailableError", message: "busy" }, 503))
+    await expect(
+      opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells: [shells[0]] }),
+    ).rejects.toThrow("shell.remove failed")
   })
 
   test("sends no note when the runtime changes while the job list is read", async () => {
