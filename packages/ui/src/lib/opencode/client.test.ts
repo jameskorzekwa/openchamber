@@ -2332,63 +2332,91 @@ describe("stopBackgroundShells", () => {
     { shellID: "sh_2", shellDirectory: "/repo/app", command: "sleep 200" },
   ] as const
 
+  const info = (id: string, status = "running") => ({ id, status, command: id, cwd: "/repo/app", shell: "/bin/sh", file: `/tmp/${id}.out`, metadata: { sessionID: "ses_1" }, time: { started: 1 } })
+  const runningShells = (...ids: string[]) => json({ location: { directory: "/repo/app" }, data: ids.map((id) => info(id)) })
   const runningJobs = (...ids: string[]) => json({ data: ids.map((id) => ({ kind: "shell", id, sessionID: "ses_1", status: "running", title: id, shellID: id, command: id, time: { started: 1 } })) })
 
   test("tells the agent first, then cancels an agent's command and removes one the user ran", async () => {
-    responses.push(runningJobs("sh_1"), json({ id: "syn_1" }), noContent(), noContent())
+    responses.push(runningJobs("sh_1"), json({ id: "syn_1" }), runningShells("sh_1", "sh_2"), noContent(), noContent())
     await opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells })
     expect(requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
       "GET /api/experimental/job",
       "POST /api/session/ses_1/synthetic",
+      "GET /api/shell",
       "POST /api/experimental/job/sh_1/cancel",
       "DELETE /api/shell/sh_2",
     ])
-    expect(requests[2].url.searchParams.get("quiet")).toBe("true")
+    expect(requests[3].url.searchParams.get("quiet")).toBe("true")
   })
 
   test("removes every command on an OpenCode without a job list", async () => {
-    responses.push(new Response(null, { status: 404 }), json({ id: "syn_1" }), noContent())
+    responses.push(new Response(null, { status: 404 }), json({ id: "syn_1" }), runningShells("sh_1"), noContent())
     await opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells: [shells[0]] })
     expect(requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
       "GET /api/experimental/job",
       "POST /api/session/ses_1/synthetic",
+      "GET /api/shell",
       "DELETE /api/shell/sh_1",
     ])
   })
 
   test("removes an agent's command on an OpenCode without job cancel", async () => {
-    responses.push(runningJobs("sh_1"), json({ id: "syn_1" }), new Response(null, { status: 404 }), noContent())
+    responses.push(runningJobs("sh_1"), json({ id: "syn_1" }), runningShells("sh_1"), new Response(null, { status: 404 }), noContent())
     await opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells: [shells[0]] })
     expect(requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
       "GET /api/experimental/job",
       "POST /api/session/ses_1/synthetic",
+      "GET /api/shell",
       "POST /api/experimental/job/sh_1/cancel",
       "DELETE /api/shell/sh_1",
     ])
   })
 
-  test("a command OpenCode no longer has counts as stopped and leaves the list of running commands", async () => {
-    const running = (id: string) => ({ type: "shell.started" as const, properties: { shell: { id, sessionID: "ses_1", command: id, file: `/tmp/${id}.out`, startedAt: 1 } } })
-    applyBackgroundShellEvents("/repo/app", [running("sh_1"), running("sh_2")])
-    responses.push(
-      runningJobs(),
-      json({ id: "syn_1" }),
-      json({ _tag: "ShellNotFoundError", id: "sh_1", message: "Shell command not found: sh_1" }, 404),
-      noContent(),
-    )
+  const tracked = (id: string) => ({ type: "shell.started" as const, properties: { shell: { id, sessionID: "ses_1", command: id, file: `/tmp/${id}.out`, startedAt: 1 } } })
+  const trackedIds = () => [...useBackgroundShellsStore.getState().byId.keys()]
+
+  test("a command OpenCode no longer runs is not removed again and leaves the list of running commands", async () => {
+    applyBackgroundShellEvents("/repo/app", [tracked("sh_1"), tracked("sh_2")])
+    responses.push(runningJobs(), json({ id: "syn_1" }), runningShells("sh_2"), noContent())
     await opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells })
     expect(requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([
       "GET /api/experimental/job",
       "POST /api/session/ses_1/synthetic",
-      "DELETE /api/shell/sh_1",
+      "GET /api/shell",
       "DELETE /api/shell/sh_2",
     ])
-    expect([...useBackgroundShellsStore.getState().byId.keys()]).toEqual(["sh_2"])
+    expect(trackedIds()).toEqual(["sh_2"])
+    resetBackgroundShells()
+  })
+
+  test("commands of a folder OpenCode no longer has all leave the list, with one read of the folder", async () => {
+    applyBackgroundShellEvents("/repo/app", [tracked("sh_1"), tracked("sh_2")])
+    responses.push(runningJobs(), json({ id: "syn_1" }), json({ _tag: "LocationNotFoundError", location: { directory: "/repo/app" }, message: "Location not found: /repo/app" }, 404))
+    await opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells })
+    expect(requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual(["GET /api/experimental/job", "POST /api/session/ses_1/synthetic", "GET /api/shell"])
+    expect(trackedIds()).toEqual([])
+    resetBackgroundShells()
+  })
+
+  test("a folder removed between the read and the removal still counts as stopped", async () => {
+    applyBackgroundShellEvents("/repo/app", [tracked("sh_1")])
+    responses.push(runningJobs(), json({ id: "syn_1" }), runningShells("sh_1"), json({ _tag: "LocationNotFoundError", location: { directory: "/repo/app" }, message: "Location not found: /repo/app" }, 404))
+    await opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells: [shells[0]] })
+    expect(trackedIds()).toEqual([])
+    resetBackgroundShells()
+  })
+
+  test("when the folder cannot be read, the commands are removed as before and stay listed until their end arrives", async () => {
+    applyBackgroundShellEvents("/repo/app", [tracked("sh_1")])
+    responses.push(runningJobs(), json({ id: "syn_1" }), new Response(null, { status: 503 }), noContent())
+    await opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells: [shells[0]] })
+    expect(requests.map((r) => `${r.method} ${r.url.pathname}`).slice(2)).toEqual(["GET /api/shell", "DELETE /api/shell/sh_1"])
+    expect(trackedIds()).toEqual(["sh_1"])
     resetBackgroundShells()
   })
 
   test("another failure to stop is still an error", async () => {
-    responses.push(runningJobs(), json({ id: "syn_1" }), json({ _tag: "ServiceUnavailableError", message: "busy" }, 503))
+    responses.push(runningJobs(), json({ id: "syn_1" }), runningShells("sh_1"), json({ _tag: "ServiceUnavailableError", message: "busy" }, 503))
     await expect(
       opencodeClient.stopBackgroundShells({ sessionID: "ses_1", sessionDirectory: "/repo/app", shells: [shells[0]] }),
     ).rejects.toThrow("shell.remove failed")
