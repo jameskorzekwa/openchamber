@@ -30,12 +30,13 @@ test('the Linux setting is off until turned on and survives a restart', async ()
   assert.equal(preference().read(), false);
 });
 
-// Reports what the app would find in main.log.
+// Reports what the app would find in main.log. Waits as long as the app does: a loaded Mac can take
+// over 300 ms to start a script it has not seen before.
 const connect = async (helper, options = {}) => {
   const env = session();
   const reports = [];
   const blur = await connectWindowBlur({
-    helper, enabled: true, env, timeoutMs: 300, report: (_level, message, details) => reports.push([message, details]), ...options,
+    helper, enabled: true, env, timeoutMs: 2000, report: (_level, message, details) => reports.push([message, details]), ...options,
   });
   return { blur, env, reports };
 };
@@ -64,7 +65,7 @@ for (const [name, body, reason] of [
   ['dies after answering', 'if [ "$1" = serve ]; then echo wayland-9; exit 1; fi\nexit 1', 'exit code 1'],
   ['answers and dies while the connection is checked', `if [ "$1" = serve ]; then echo wayland-9; exit 1; fi\nsleep 0.1\n${ANSWER}`, 'it stopped'],
   ['drops connections', `${SERVE}\nexit 1`, 'exit code 1'],
-  ['freezes after answering', `${SERVE}\nexec sleep 30`, 'no answer within 300 ms'],
+  ['freezes after answering', `${SERVE}\nexec sleep 30`, 'no answer within 2000 ms'],
 ]) {
   test(`the app starts with solid windows when the helper ${name}`, posix, async () => {
     const { blur, env, reports } = await connect(fakeHelper(name.replaceAll(' ', '-'), body));
@@ -75,7 +76,7 @@ for (const [name, body, reason] of [
 
 for (const [name, body, reason] of [
   ['crashes', 'kill -ABRT $$', /^SIGABRT$/],
-  ['hangs', 'exec sleep 30', /^no answer within 300 ms$/],
+  ['hangs', 'exec sleep 30', /^no answer within 2000 ms$/],
   ['is missing', null, /ENOENT/],
 ]) {
   test(`the app starts with solid windows when the helper ${name}`, posix, async () => {
