@@ -697,6 +697,10 @@ test('real Git discovery and green-PR readiness verify upstream ancestry, head a
     git(upstream, 'tag', 'v4.0.0');
     git(upstream, 'switch', 'main');
 
+    discover(state, transport);
+    // A cache whose `origin` was changed to an unusable remote (2026-12-21)
+    // must not affect discovery, verification or promotion.
+    git(join(state, 'repository'), 'remote', 'set-url', 'origin', join(root, 'unusable'));
     const found = discover(state, transport);
     assert.equal(found.tag, 'v2.10.0');
     assert.equal(found.upstreamCommit, latest);
@@ -708,10 +712,10 @@ test('real Git discovery and green-PR readiness verify upstream ancestry, head a
     const job = newJob(found, 0);
     git(fork, 'branch', job.branch, source);
     const pr = { state: 'OPEN', url: 'https://example.test/pr', headRefOid: source, statusCheckRollup: success };
-    assert.equal(verifyCandidate(state, job, pr), false);
+    assert.equal(verifyCandidate(state, job, pr, transport), false);
     await advanceJob(job, ports({
       pullRequest: async () => pr,
-      verifyHead: (entry, candidate) => verifyCandidate(state, entry, candidate),
+      verifyHead: (entry, candidate) => verifyCandidate(state, entry, candidate, transport),
     }), options);
     assert.equal(job.phase, 'running', 'a green old-base candidate is repaired by a worker');
     assert.equal(job.attempts, 1);
@@ -719,11 +723,11 @@ test('real Git discovery and green-PR readiness verify upstream ancestry, head a
     git(fork, 'fetch', upstream, 'main');
     git(fork, 'branch', '-f', job.branch, latest);
     pr.headRefOid = latest;
-    assert.equal(verifyCandidate(state, job, pr), true);
+    assert.equal(verifyCandidate(state, job, pr, transport), true);
     git(fork, 'branch', '-f', job.branch, 'FETCH_HEAD');
-    assert.equal(verifyCandidate(state, job, pr), false, 'moved PR head invalidates checked SHA');
+    assert.equal(verifyCandidate(state, job, pr, transport), false, 'moved PR head invalidates checked SHA');
     git(fork, 'branch', '-f', job.branch, latest);
-    assert.equal(verifyCandidate(state, job, pr), true);
+    assert.equal(verifyCandidate(state, job, pr, transport), true);
     // Real leased promotion. A lease on any other source is refused and
     // leaves the maintained branch where it was.
     git(fork, 'config', 'receive.denyCurrentBranch', 'ignore');
@@ -732,7 +736,7 @@ test('real Git discovery and green-PR readiness verify upstream ancestry, head a
     integrateCandidate(state, job, pr, transport);
     assert.equal(git(fork, 'rev-parse', 'j2k/current'), latest);
     git(fork, 'reset', '--hard');
-    assert.equal(verifyCandidate(state, job, pr), false, 'maintained source movement invalidates identity');
+    assert.equal(verifyCandidate(state, job, pr, transport), false, 'maintained source movement invalidates identity');
     assert.equal(discover(state, transport).integrated, true);
 
     // A deleted upstream tag must not remain a candidate in the cache.
@@ -934,6 +938,28 @@ test('command reports a real timeout distinctly from a failed exit status', () =
     assert.equal(error.message, 'sh -c failed (status 7). Inspect local authentication/network health.');
     return true;
   });
+});
+
+test('a failed Git command reports the reason Git gave, without credentials or other output', () => {
+  const root = mkdtempSync(join(tmpdir(), 'recovery-reason-'));
+  try {
+    const failing = (lines) => {
+      const helper = join(root, 'ssh');
+      writeFileSync(helper, `#!/bin/sh\ncat >&2 <<'EOF'\n${lines.join('\n')}\nEOF\nexit 255\n`, { mode: 0o700 });
+      return ['-c', `core.sshCommand=${helper}`, 'ls-remote', 'git@github.com:example/example.git'];
+    };
+    assert.throws(() => command('git', failing(['git@github.com: Permission denied (publickey).']), root), (error) => {
+      assert.match(error.message, /^git -c failed \(status 128\): git@github\.com: Permission denied \(publickey\)\. \| fatal: Could not read from remote repository\./);
+      return true;
+    });
+    assert.throws(() => command('git', failing([
+      'helper printed hunter2', 'remote: denied for https://user:hunter2@github.com/a', `error: bad token ghp_${'x'.repeat(36)}`,
+    ]), root), (error) => {
+      assert.match(error.message, /remote: denied for https:\/\/github\.com\/a \| error: bad token \[redacted\]/);
+      assert.doesNotMatch(error.message, /hunter2|ghp_/);
+      return true;
+    });
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 const SHA_A = 'a'.repeat(40);

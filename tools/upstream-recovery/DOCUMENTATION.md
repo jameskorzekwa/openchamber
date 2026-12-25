@@ -134,6 +134,15 @@ OpenChamber, where its session is listed with the `openchamber` project.
 - Credentials come from bee2 Secret Service inside the HTTP consumer.
   Git operations use the existing GitHub CLI authentication. No secret is
   copied into argv, environment variables, files, or output by these tools.
+- Every fork fetch and push names the HTTPS URL, never the cache's `origin`.
+  bee2 has no SSH access to GitHub, and on 2026-12-21 an escalation session
+  "restored" `origin` in the cache to an SSH URL it had never had, which failed
+  every tick for four days. Worker and escalation prompts forbid changing a
+  remote's URL.
+- A failed Git command reports the lines in which Git or SSH states the reason
+  (`fatal:`, `error:`, `remote:`, `Permission denied`), at most 300
+  characters, with URL credentials and GitHub tokens redacted. Other output is
+  dropped because the heartbeat is a public issue.
 
 Worker scope relies on task instructions and the CI gate. Workers retain
 unrestricted tools and credentials available to the existing agent runtime;
@@ -354,7 +363,7 @@ leave its `repository.bootstrap-XXXXXX` directory behind; inspect it, and
 delete it only after confirming no tick is running and it holds no owner
 data. A non-Git `repository` directory is never cleared: the tick fails and
 names it. When every attempt fails, the heartbeat error names each attempt's
-failure (`timed out after Ns` or `failed (status N)`) and the next action:
+failure (`timed out after Ns` or `failed (status N): <reason>`) and the next action:
 seed the cache with
 `git clone --no-checkout --filter=blob:none https://github.com/jameskorzekwa/openchamber.git <stateDirectory>/repository`,
 then rerun the tick.
