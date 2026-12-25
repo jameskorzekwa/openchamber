@@ -341,8 +341,8 @@ export const useUpdateStore = create<UpdateStore>()((set, get) => ({
       const check: Promise<number | null> = checkForWebUpdates('web').then((result) => {
         const info = result?.info ?? null;
         const nextCheckInSec = info?.nextSuggestedCheckInSec ?? null;
-        publish({ available: info?.available ?? false, info, lastChecked: Date.now(), nextCheckInSec });
         if (result && newestWebCheck === check) get().reconcileInstallation(result.installation);
+        publish({ available: info?.available ?? false, info, lastChecked: Date.now(), nextCheckInSec });
         return nextCheckInSec;
       }).catch((error) => {
         publish({
