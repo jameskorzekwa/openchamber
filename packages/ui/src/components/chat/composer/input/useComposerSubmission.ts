@@ -1,6 +1,5 @@
 import React from 'react';
 import { isChatActionUnavailable } from '@/components/connection/connectionRecovery';
-import { isClaudeRecoveryHeld, readClaudeRecovery } from '@/lib/claudeRecovery';
 import type { useI18n } from '@/lib/i18n';
 import type { useComposerSessionScope } from './useComposerSessionScope';
 import type { useComposerSessionLifecycle } from './useComposerSessionLifecycle';
@@ -25,7 +24,7 @@ import type { useComposerColumn } from './useComposerColumn';
 import type { useComposerAttachmentWork } from './useComposerAttachmentWork';
 import type { useComposerLargePasteState } from './useComposerLargePasteState';
 import type { useComposerQueueActions } from './useComposerQueueActions';
-import { beginPreparation, type ComposerSendHandlers } from './composerSendHandlers';
+import { beginPreparation, queueWhileRecoveryHolds, type ComposerSendHandlers } from './composerSendHandlers';
 import { isServerOwnedMessageQueue, type QueuedMessage } from '@/stores/messageQueueStore';
 import { markQueuedSentByHand } from '@/stores/messageQueuePanels';
 import { holdForDraft, takeOwnPendingParts } from '@/stores/useHeldQueuedSendStore';
@@ -196,12 +195,7 @@ export function useComposerSubmission({
         if (input === 'read') {
             return submitComposerRef.current({ ...options, startedInDraft: draftKey }, endPreparation);
         }
-        if (currentSessionId && !isBtwActive && inputMode === 'normal') {
-            if (isClaudeRecoveryHeld(await readClaudeRecovery(currentSessionId))) {
-                if (!options?.queuedOnly) void handleQueueMessageRef.current(draftKey);
-                return;
-            }
-        }
+        if (currentSessionId && !isBtwActive && inputMode === 'normal' && await queueWhileRecoveryHolds(currentSessionId, () => { if (!options?.queuedOnly) void handleQueueMessageRef.current(draftKey); })) return;
         const attachmentsWerePending = await waitForPendingAttachments();
         if (isChatActionUnavailable() || (pendingQueueItem && !pendingQueueItem.isCurrent())) return;
         if (attachmentsWerePending) {

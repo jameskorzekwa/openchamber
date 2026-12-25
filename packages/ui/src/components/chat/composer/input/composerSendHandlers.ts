@@ -1,4 +1,5 @@
 import type React from 'react';
+import { isClaudeRecoveryHeld, readClaudeRecovery } from '@/lib/claudeRecovery';
 import type { SubmitOptions } from './chatInputProps';
 
 type Preparations = Map<string | null, { presetText?: string }>;
@@ -15,4 +16,10 @@ export const beginPreparation = (preparations: Preparations, key: string | null,
     return () => {
         if (preparations.get(key) === preparation) preparations.delete(key);
     };
+};
+
+export const queueWhileRecoveryHolds = async (sessionId: string, queue: () => void): Promise<boolean> => {
+    if (!isClaudeRecoveryHeld(await readClaudeRecovery(sessionId))) return false;
+    queue();
+    return true;
 };

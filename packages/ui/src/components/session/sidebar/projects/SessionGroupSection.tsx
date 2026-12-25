@@ -50,8 +50,8 @@ import {
   groupHasPinnedMembershipChange,
   groupHasSessionOrderChange,
   groupHasExpansionMembershipChange,
-  isSessionGroupCollapsed,
 } from './sessionGroupMembership';
+import { isSessionGroupCollapsed } from '../sessionSidebarEntries';
 
 type DeleteFolderConfirm = {
   scopeKey: string;

@@ -492,4 +492,8 @@ function createUpdateCommand({
   };
 }
 
+function releaseLock(release: RetainedRelease | null) {
+  release?.lock.release();
+}
+
 export { createUpdateCommand, isManagedValidatedInstall, runsFromInstall };
