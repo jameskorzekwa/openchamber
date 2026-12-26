@@ -11,7 +11,6 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { MobileOverlayPanel } from '@/components/ui/MobileOverlayPanel';
-import { Icon } from "@/components/icon/Icon";
 import { CheckboxLabel } from './CheckboxLabel';
 import { DirectoryExplorerDialog } from './DirectoryExplorerDialog';
 import { StableLabel } from '@/components/ui/StableLabel';

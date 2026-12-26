@@ -52,7 +52,7 @@ try {
 }
 
 test('a wheel over a long reply keeps hover still without restyling the reply', {
-  skip: !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
+  skip: process.env.OPENCHAMBER_SKIP_BROWSER_TESTS === '1' ? 'OPENCHAMBER_SKIP_BROWSER_TESTS=1 (J2K release gates)' : !chrome && 'Set OPENCHAMBER_TEST_CHROME to run the browser regression', timeout: 120_000,
 }, async () => {
   const fixture = await createTranscriptFixture();
   let browser;

@@ -83,7 +83,6 @@ export const ShellOutputPane: React.FC<Props> = ({ shellID, directory, label, vi
             fontSize={fontSize}
             autoFocus={false}
             isVisible={visible}
-            className="h-full w-full"
           />
         )}
       </div>

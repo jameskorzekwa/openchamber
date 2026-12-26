@@ -62,13 +62,13 @@ test('worktree preview names its target and warns about dirty worktrees and fail
     browser.document.body.innerHTML = render('dirty');
     expect(browser.document.body.textContent).toContain('Feature checkout');
     expect(browser.document.body.textContent).toContain('~/project/worktree');
-    expect(browser.document.querySelector('.text-status-warning')?.textContent).toBeTruthy();
+    expect(browser.document.querySelector('[class*="status-warning-text"]')?.textContent).toBeTruthy();
     expect(browser.document.querySelector('ul')).toBeNull();
     browser.document.body.innerHTML = render('failed');
-    expect(browser.document.querySelector('.text-status-warning')?.textContent).toBeTruthy();
+    expect(browser.document.querySelector('[class*="status-warning-text"]')?.textContent).toBeTruthy();
     for (const settled of ['clean', 'checking'] as const) {
         browser.document.body.innerHTML = render(settled);
-        expect(browser.document.querySelector('.text-status-warning')).toBeNull();
+        expect(browser.document.querySelector('[class*="status-warning-text"]')).toBeNull();
     }
     browser.happyDOM.abort();
 });

@@ -3821,6 +3821,7 @@ export const dict = {
   'shellOutput.earlierOmitted': '… output precedente omesso',
   'contextPanel.mode.pty': 'Processo',
   'contextRail.surface.pty.description': 'Output di un comando che l’agente esegue in background',
+  'updateDialog.status.downloadingPayload': "Download del pacchetto di aggiornamento...",
   'updateDialog.status.updateInstalled': 'Aggiornamento installato',
   'updateDialog.status.rollbackComplete': 'È stata ripristinata la versione precedente.',
   'updateDialog.status.noValidatedRelease': 'Nessuna versione convalidata disponibile per questo Mac.',

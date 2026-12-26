@@ -3822,6 +3822,7 @@ export const dict: LocaleDictionary = {
   "shellOutput.earlierOmitted": "… omitiuse a saída anterior",
   "contextPanel.mode.pty": "Proceso",
   "contextRail.surface.pty.description": "Saída dun comando que o axente executa en segundo plano",
+  "updateDialog.status.downloadingPayload": "Descargando a actualización...",
   "updateDialog.status.updateInstalled": "Actualización instalada",
   "updateDialog.status.rollbackComplete": "Restaurouse a versión anterior.",
   "updateDialog.status.noValidatedRelease": "Non hai ningunha versión validada dispoñible para este Mac.",

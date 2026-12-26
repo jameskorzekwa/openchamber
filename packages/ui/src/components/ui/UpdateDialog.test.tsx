@@ -76,7 +76,9 @@ const mount = async (packageManager: string) => {
 };
 
 const clickUpdate = async () => {
-  const button = [...document.querySelectorAll<HTMLButtonElement>('button')].find((node) => node.textContent?.trim() === 'Update Now');
+  // The button also holds its other label, hidden, so its width does not change.
+  const button = [...document.querySelectorAll<HTMLButtonElement>('button')]
+    .find((node) => node.querySelector('span:not([aria-hidden]) > span:not([aria-hidden])')?.textContent === 'Update Now');
   if (!button) throw new Error('Update Now is not rendered');
   await act(async () => button.click());
 };

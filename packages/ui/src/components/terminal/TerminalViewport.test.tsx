@@ -142,6 +142,7 @@ const renderViewport = (
   sessionKey = 'session-1',
   enableTouchScroll = false,
   clipboard?: ClipboardAPI,
+  autoFocus?: boolean,
 ) => act(async () => {
   root.render(
     <I18nProvider>
@@ -158,6 +159,7 @@ const renderViewport = (
         isVisible={isVisible}
         enableTouchScroll={enableTouchScroll}
         clipboard={clipboard}
+        autoFocus={autoFocus}
         createSurface={createSurface}
       />
     </I18nProvider>,
@@ -424,6 +426,15 @@ describe('TerminalViewport integration', () => {
       useUIStore.setState({ sharedPanelsFollowedChat: false });
       box.remove();
     }
+  });
+
+  test('leaves the focus where it is when the view only shows output', async () => {
+    await renderViewport(root, [], true, 'session-1', false, undefined, false);
+    await flushSurfaceLoad();
+    await renderViewport(root, [], true, 'session-2', false, undefined, false);
+    expect(focusCount).toBe(0);
+    await renderViewport(root, [], true, 'session-2');
+    expect(focusCount).toBeGreaterThan(0);
   });
 
   test('a tap opens the link under it and otherwise focuses the terminal', async () => {

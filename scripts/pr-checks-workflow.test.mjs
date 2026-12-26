@@ -45,7 +45,9 @@ test('a pull request runs every suite of `bun run test`, each split suite in all
 });
 
 test('the parts of the behavior net add up to the whole selection', () => {
-  for (const [file, job] of [['oc-review.yml', 'behavior-net'], ['behavior-net.yml', 'net']]) {
+  // This fork's pull requests do not play the net: it needs upstream's runners.
+  assert.equal(workflow('oc-review.yml').jobs['behavior-net'], undefined);
+  for (const [file, job] of [['behavior-net.yml', 'net']]) {
     const { strategy, steps } = workflow(file).jobs[job];
     const { part } = strategy.matrix;
     assert.deepEqual(part, everyPart(part.length), file);

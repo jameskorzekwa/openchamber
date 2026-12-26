@@ -9,6 +9,8 @@ import type { TimelineListHandle } from '../lib/scroll/timelineListHandle';
 const dom = installDom(() => new Promise<Response>(() => {}));
 const { rememberSessionScrollPosition } = await import('../lib/scroll/sessionScrollMemory');
 const { useEarlyPlacement } = await import('./useEarlyTranscript');
+const { placeOnEntry } = await import('../lib/scroll/placeOnEntry');
+const { useUIStore } = await import('@/stores/useUIStore');
 afterAll(() => dom.restore());
 
 test('a chat shown before its column stands in its place although its list connects after the scroller mounts', async () => {
@@ -50,4 +52,31 @@ test('a chat shown before its column stands in its place although its list conne
   await act(async () => root.render(show(true)));
   expect(placed).toContain('msg_1');
   await act(async () => root.unmount());
+});
+
+test('a chat shown before its column starts at an unread reply only when the setting asks for it', () => {
+  const placed: string[] = [];
+  const node = document.createElement('div');
+  const partialList: Partial<TimelineListHandle> = {
+    getScrollableNode: () => node,
+    getState: () => ({ data: [{}], scroll: 0, scrollLength: 500, contentLength: 2000, positionAtIndex: () => 0, sizeAtIndex: () => 2000 }),
+  };
+  const partialHandle: Partial<MessageListHandle> = {
+    unreadReplyStart: () => ({ anchor: { messageId: 'unread' }, index: 0 }),
+    alignViewportAnchor: ({ messageId }) => { placed.push(messageId); return 'aligned'; },
+  };
+  // SAFETY: placing a chat calls only the methods defined above.
+  const list = partialList as TimelineListHandle;
+  // SAFETY: placing a chat calls only the methods defined above.
+  const handle = partialHandle as MessageListHandle;
+
+  try {
+    expect(placeOnEntry('unread-chat', list, handle)).toBe('end');
+    expect(placed).toEqual([]);
+    useUIStore.getState().setOpenAtFirstUnreadReply(true);
+    expect(placeOnEntry('unread-chat', list, handle)).toBe('row');
+    expect(placed).toContain('unread');
+  } finally {
+    useUIStore.getState().setOpenAtFirstUnreadReply(false);
+  }
 });

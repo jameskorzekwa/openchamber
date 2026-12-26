@@ -82,7 +82,6 @@ import { normalizePath } from '@/components/views/files/view/fileViewPaths';
 import { messageIndexingText } from './commandPaletteMessageStatus';
 import { requestReasoningReveal } from '@/components/chat/search/reasoningReveal';
 import { useObserveProjectActionRuns, useProjectActions } from '@/components/layout/projectActionsRunnerContext';
-import { resolveProjectActionIconName } from '@/lib/projectActions';
 import { isContextWindow } from '@/lib/contextWindow/role';
 import { isSessionDirectoryAdmitted } from '@/sync/session-admission-rule';
 import { usePendingSessionRemovalStore } from '@/sync/session-optimistic-edits';

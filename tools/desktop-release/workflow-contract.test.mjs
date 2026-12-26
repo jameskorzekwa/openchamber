@@ -302,13 +302,27 @@ test('failed candidate validation keeps its existing recovery report', (t) => {
   assert.deepEqual(forkOnly.calls, []);
 });
 
+/** The command lines a job runs, with `${{ matrix.run }}` replaced by what each part of the matrix runs. */
+const jobCommands = (job) => (job.steps ?? []).flatMap((step) => (step.run === '${{ matrix.run }}'
+  ? job.strategy.matrix.include.map((part) => part.run)
+  : [step.run ?? ''])).flatMap((run) => run.split('\n').map((line) => line.trim()));
+
 test('fork PR checks use available hosted runners and retain all five validation jobs', () => {
   const jobs = YAML.parse(reviewWorkflow).jobs;
   const expectedCommands = {
     'type-check': ['bun run type-check'],
     lint: ['bun run lint', 'bun run changelog:check'],
     'changed-gate': ['bun run dead-code', 'node scripts/check-changed.mjs "$@" --ratchet-only'],
-    tests: ['bun run test', 'bun run test:architecture', 'bun run test:updater'],
+    // The parts of `bun run test`; scripts/pr-checks-workflow.test.mjs compares them with package.json.
+    tests: [
+      'node scripts/run-isolated-tests.mjs scripts',
+      'node --test tools/channel-release/*.test.mjs tools/desktop-release/*.test.mjs tools/upstream-recovery/*.test.mjs',
+      ...['sdk', 'account-core', 'vscode', 'electron'].map((name) => `bun run --cwd packages/${name} test`),
+      'bun run --cwd packages/electron test:architecture', 'bun run --cwd packages/electron test:updater',
+      'cd packages/web && node --test opencode-server/*.test.mjs',
+      ...[1, 2, 3].map((part) => `bun run --cwd packages/ui test --shard ${part}/3`),
+      ...[1, 2, 3, 4].map((part) => `cd packages/web && bunx vitest run --shard=${part}/4`),
+    ],
     build: ['bun run --cwd packages/web build', 'bun run --cwd packages/vscode build', 'bun run --cwd packages/mobile build:assets'],
   };
   assert.deepEqual(Object.keys(jobs).sort(), Object.keys(expectedCommands).sort());
@@ -318,7 +332,7 @@ test('fork PR checks use available hosted runners and retain all five validation
     assert.equal(job.if, undefined);
     assert.equal(job.needs, undefined);
     assert.notEqual(job['continue-on-error'], true);
-    const commands = job.steps.flatMap((step) => (step.run ?? '').split('\n').map((line) => line.trim()));
+    const commands = jobCommands(job);
     for (const command of ['bun install --frozen-lockfile', ...required]) {
       assert.ok(commands.includes(command), `${name} must retain ${command}`);
     }
@@ -332,9 +346,9 @@ test('fork PR checks use available hosted runners and retain all five validation
 test('validation retains root suites without the obsolete v1 fixture', () => {
   for (const source of [validateWorkflow, reviewWorkflow, releaseWorkflow]) {
     const jobs = Object.values(YAML.parse(source).jobs);
-    const steps = jobs.flatMap((job) => job.steps ?? []);
-    const commands = steps.flatMap((step) => (step.run ?? '').split('\n').map((line) => line.trim()));
-    assert.ok(commands.includes('bun run test'));
+    const commands = jobs.flatMap(jobCommands);
+    // Pull request checks run the same suites in parts, as the test above requires.
+    if (source !== reviewWorkflow) assert.ok(commands.includes('bun run test'));
     assert.ok(commands.includes('bun run type-check'));
     assert.ok(commands.includes('bun run lint'));
     assert.doesNotMatch(source, /1\.18\.29|OPENCODE_REAL_TEST|Prepare exact OpenCode restart-test binary/);
