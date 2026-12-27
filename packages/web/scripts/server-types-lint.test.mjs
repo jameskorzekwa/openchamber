@@ -94,7 +94,8 @@ test('external input type guards are allowed while unparsed helpers and redundan
 });
 
 test('only exported single-unknown nullable parsers in the shared server folder admit boundary checks', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-server-parser-lint-'));
+  // oxlint reports real paths, and the macOS temp folder is reached through a symlink.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'oc-server-parser-lint-')));
   try {
     const config = path.join(root, 'oxlint.json');
     fs.writeFileSync(config, JSON.stringify({

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
+import { once } from "node:events"
+import { createServer } from "node:http"
 import { test } from "node:test"
 
-import { chromeAutomationArgs, launchChrome } from "./cdp.mjs"
+import { CdpClient, chromeAutomationArgs, launchChrome } from "./cdp.mjs"
 
 const options = { profileDir: "/tmp/isolated profile", port: 9234 }
 const storageArgs = (args) => args.filter((arg) => /^--(use-mock-keychain|password-store|user-data-dir)(=|$)/.test(arg))
@@ -38,4 +41,20 @@ test("the Chrome command handed to the verify wrapper preserves probe and launch
       throw intercepted
     },
   }), (error) => error === intercepted)
+})
+
+test("a command sent after Chrome is gone fails at once instead of waiting for its timeout", { timeout: 10_000 }, async (t) => {
+  const server = createServer()
+  server.on("upgrade", (request, socket) => {
+    const accept = createHash("sha1").update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64")
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`)
+    socket.once("data", () => socket.destroy())
+  })
+  server.listen(0, "127.0.0.1")
+  t.after(() => server.close())
+  await once(server, "listening")
+  const client = new CdpClient(`ws://127.0.0.1:${server.address().port}`)
+  await client.connect()
+  await assert.rejects(client.send("Browser.getVersion"), /CDP connection closed/)
+  await assert.rejects(client.send("Browser.getVersion"), /CDP connection closed/)
 })

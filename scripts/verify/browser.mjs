@@ -447,6 +447,13 @@ export const startBrowser = async ({ chrome, headed = false, onSpawn }) => {
     const page = await Page.open(port, browserContextId)
     page.browserContextId = browserContextId
     page.dispose = async () => {
+      // Chrome 158 on macOS crashes when a browser context's last window
+      // closes. Empty the page there; its context goes with the browser.
+      if (process.platform === "darwin") {
+        await page.client.send("Page.navigate", { url: "about:blank" }, { timeoutMs: 10_000 }).catch(() => undefined)
+        page.close()
+        return
+      }
       page.close()
       await root.send("Target.disposeBrowserContext", { browserContextId }).catch(() => undefined)
     }

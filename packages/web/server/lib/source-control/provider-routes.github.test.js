@@ -1405,12 +1405,18 @@ describe('POST /api/source-control/github/auth/token (GitHub Enterprise PAT)', (
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openchamber-github-token-'));
   const ghConfigDir = path.join(dataDir, 'gh-config');
   const previousConfigDir = process.env.GH_CONFIG_DIR;
+  const previousPath = process.env.PATH;
 
   beforeAll(async () => {
     process.env.OPENCHAMBER_DATA_DIR = dataDir;
     process.env.GH_CONFIG_DIR = ghConfigDir;
     fs.mkdirSync(ghConfigDir, { recursive: true });
     fs.writeFileSync(path.join(ghConfigDir, 'hosts.yml'), 'github.example.com:\n  user: ghe-user\n  oauth_token: gho_ghe\n');
+    // The login is read through `gh`, which a machine running this may not have.
+    const binDirectory = path.join(dataDir, 'bin');
+    fs.mkdirSync(binDirectory, { recursive: true });
+    fs.writeFileSync(path.join(binDirectory, 'gh'), '#!/bin/sh\necho gho_ghe\n', { mode: 0o755 });
+    process.env.PATH = `${binDirectory}${path.delimiter}${previousPath}`;
     accountId = '';
     const { setGhCliDisabled } = await import('../github/auth.js');
     // No gh login in play: a PAT is the instance credential this test is about.
@@ -1426,6 +1432,7 @@ describe('POST /api/source-control/github/auth/token (GitHub Enterprise PAT)', (
   });
 
   afterAll(() => {
+    process.env.PATH = previousPath;
     if (previousConfigDir === undefined) delete process.env.GH_CONFIG_DIR;
     else process.env.GH_CONFIG_DIR = previousConfigDir;
     fs.rmSync(dataDir, { recursive: true, force: true });

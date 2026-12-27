@@ -239,6 +239,20 @@ describe("pages of one browser", { concurrency: true }, () => {
   })
 })
 
+test("the browser outlives the disposal of its only page", async (t) => {
+  try { resolveChrome() } catch { t.skip("Chrome is not installed"); return }
+  const browser = await startBrowser({})
+  try {
+    for (let opened = 0; opened < 2; opened += 1) {
+      const page = await browser.newPage()
+      assert.equal(await page.evaluate("document.body.childElementCount"), 0)
+      await page.dispose()
+    }
+  } finally {
+    await browser.stop()
+  }
+})
+
 test("Windows browser shutdown releases every owned temporary profile", { skip: process.platform !== "win32" }, async (t) => {
   try { resolveChrome() } catch { t.skip("Chrome is not installed"); return }
   const mkdtemp = fs.mkdtempSync
