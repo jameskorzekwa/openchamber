@@ -306,7 +306,9 @@ test('the generic terminal launches xdg-terminal-exec with the --dir= form it pa
 });
 
 // Every case waits for a launched program to settle and has a PATH of its own.
-describe('terminal launch chain', { concurrency: true }, () => {
+// macOS checks a new script before its first run, one at a time: side by side,
+// the later ones start after the second the launcher waits for a failure.
+describe('terminal launch chain', { concurrency: process.platform !== 'darwin' }, () => {
   test('a version with --print-id is asked, then launched with the directory', WINDOWS_PATH_SKIP, async () => {
     await withTempBin({ 'xdg-terminal-exec': REFERENCE_DEFAULT_TERMINAL }, async (env, runs) => {
       await openTerminal([], env);
